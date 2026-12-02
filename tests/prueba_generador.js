@@ -8,8 +8,8 @@
   const G = () => window.FSH4Generador;
   const S = () => window.FSH4Senal;
 
-  prueba('Catalogo: 12 escenarios y panel lateral', () => {
-    igual(G().catalogo().length, 12, 'escenarios');
+  prueba('Catalogo: 13 escenarios (12 casos y el laboratorio libre) y panel lateral', () => {
+    igual(G().catalogo().length, 13, 'escenarios');
     esperar(!!document.getElementById('gen-panel'), 'falta el panel');
     igual(S().idEscenario(), 'wcdma-2100', 'escenario inicial');
   });

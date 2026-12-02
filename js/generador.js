@@ -94,7 +94,19 @@
 
   // ---------- Catalogo ----------
   // sugerencia: como configurar el analizador para verlo (modo, frecuencia, span, RBW, nivel, preamp)
+  const ID_LIBRE = 'laboratorio-libre';
   const CATALOGO = [
+    {
+      id: ID_LIBRE, categoria: 'Práctica libre', nombre: 'Laboratorio libre (crea tus señales)',
+      descripcion: 'Escenario para practicar sin guion: en la pestaña Señales crea las señales que quieras (tipo, frecuencia, potencia, ancho y comportamiento), cámbialas y observa cómo se ven en el analizador. Empieza con un tono de prueba que puedes borrar.',
+      comoVerlo: 'Elige la señal que quieres ver: sigue la guía para configurar tú el FSH4 o pulsa "Configurar analizador".',
+      sugerencia: null,   // se calcula a partir de la señal elegida
+      crear: () => ({
+        emisores: [cw('Tono de prueba', 1000, -30, { origen: 'Generador' })],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutFiltro()
+      })
+    },
     {
       id: 'wcdma-2100', categoria: 'Referencia', nombre: 'Señal de prueba WCDMA 2.1 GHz',
       descripcion: 'Una portadora WCDMA de -3.7 dBm a 2.1 GHz, cable de 35 m en buen estado y filtro de transmisión para el analizador de redes.',
@@ -357,6 +369,129 @@
   }
 
   // ===================================================================================
+  // Guia paso a paso: los mismos ajustes de la sugerencia, pero para hacerlos uno mismo
+  // con las teclas del analizador. Cada paso sabe comprobar si ya esta hecho.
+  // ===================================================================================
+  const NOMBRE_MODO = { SPECTRUM: 'Spectrum', IA: 'Interference Analyzer', DTF: 'Distance to Fault', DIGMOD: 'DigMod Analyzer', NA: 'Network Analyzer' };
+  const TECLAS_MODO = {
+    SPECTRUM: 'MODE › Spectrum',
+    IA: 'MODE › Receiver / Interf. › Interference Analyzer',
+    DTF: 'MODE › Distance to Fault',
+    DIGMOD: 'MODE › DigMod Analyzer › elige el estándar',
+    NA: 'MODE › Network Analyzer'
+  };
+  const RBW_HZ = [['1 kHz', 1e3], ['3 kHz', 3e3], ['10 kHz', 10e3], ['30 kHz', 30e3], ['100 kHz', 100e3], ['300 kHz', 300e3], ['1 MHz', 1e6]];
+  const numero = (v) => String(Number(Number(v).toFixed(4)));
+  const casi = (a, b, tol) => Math.abs(Number(a) - b) <= tol;
+
+  function frecuenciaParaTeclear(ghz) {
+    return ghz >= 1 ? { n: numero(ghz), u: 'GHz' } : { n: numero(ghz * 1e3), u: 'MHz' };
+  }
+  function spanParaTeclear(mhz) {
+    if (mhz >= 1000) return { n: numero(mhz / 1e3), u: 'GHz' };
+    if (mhz >= 1) return { n: numero(mhz), u: 'MHz' };
+    return { n: numero(mhz * 1e3), u: 'kHz' };
+  }
+
+  function pasosGuia(sug) {
+    if (!sug) return [];
+    const dtf = () => global.FSH4Modos.ajustes().DTF.cfg;
+    const enModo = (e) => e.modo === sug.modo;
+    const pasos = [{
+      que: `Modo ${NOMBRE_MODO[sug.modo] || sug.modo}`,
+      como: TECLAS_MODO[sug.modo] || 'MODE',
+      hecho: enModo
+    }];
+    if (sug.modo === 'DTF' && sug.dtf) {
+      if (sug.dtf.cable) {
+        pasos.push({
+          que: `Modelo de cable ${sug.dtf.cable}`,
+          como: `MEAS › Cable Config › Select Cable Model... › ${sug.dtf.cable}`,
+          hecho: (e) => enModo(e) && dtf().cable === sug.dtf.cable
+        });
+      }
+      if (sug.dtf.longitudM) {
+        pasos.push({
+          que: `Longitud del cable ${sug.dtf.longitudM} m`,
+          como: `MEAS › Cable Length › teclea ${sug.dtf.longitudM} › ENTER`,
+          hecho: (e) => enModo(e) && casi(dtf().longitudM, sug.dtf.longitudM, 0.05)
+        });
+      }
+    }
+    const f = frecuenciaParaTeclear(sug.freqGhz);
+    pasos.push({
+      que: `Frecuencia central ${f.n} ${f.u}`,
+      como: `FREQ › teclea ${f.n} › tecla ${f.u}`,
+      hecho: (e) => enModo(e) && casi(e.frecuenciaCentroGhz, sug.freqGhz, 1e-6)
+    });
+    const s = spanParaTeclear(sug.spanMhz);
+    pasos.push({
+      que: `Span ${s.n} ${s.u}`,
+      como: `SPAN › teclea ${s.n} › tecla ${s.u}`,
+      hecho: (e) => enModo(e) && casi(e.spanMhz, sug.spanMhz, 1e-6)
+    });
+    if (sug.rbw) {
+      pasos.push({
+        que: `RBW ${sug.rbw}`,
+        como: `BW › RBW › ${sug.rbw}`,
+        hecho: (e) => enModo(e) && e.rbw === sug.rbw
+      });
+    }
+    if (typeof sug.refDbm === 'number') {
+      const r = sug.refDbm;
+      pasos.push({
+        que: `Nivel de referencia ${r} dBm`,
+        como: r < 0 ? `AMPT › teclea ${-r} › tecla GHz/−dBm (negativo)` : `AMPT › teclea ${r} › tecla MHz/dBm`,
+        hecho: (e) => enModo(e) && casi(e.referenciaDbm, r, 0.05)
+      });
+    }
+    if (sug.preamp) {
+      pasos.push({
+        que: 'Preamplificador encendido',
+        como: 'AMPT › RF Att / Amp / Imp › Preamp On',
+        hecho: (e) => enModo(e) && !!e.preamp
+      });
+    }
+    if (sug.modo === 'DTF' && sug.dtf && sug.dtf.calibrado) {
+      pasos.push({
+        que: 'Calibración del puerto (con el span ya puesto)',
+        como: 'MEAS › Calibrate › Calibrate (Open, Short, Load)',
+        hecho: (e) => enModo(e) && !!dtf().calibrado
+      });
+    }
+    return pasos;
+  }
+
+  // Evalua la guia contra el estado actual del analizador
+  function evaluarGuia(sug) {
+    const e = global.FSH4Estado ? global.FSH4Estado.obtener() : null;
+    return pasosGuia(sug).map((p) => {
+      let hecho = false;
+      try { hecho = !!(e && p.hecho(e)); } catch (err) { hecho = false; }
+      return { que: p.que, como: p.como, hecho };
+    });
+  }
+
+  // Laboratorio libre: ajustes razonables para ver una señal concreta en Spectrum
+  function sugerenciaParaSenal(em) {
+    if (!em) return null;
+    const anchoMhz = (em.anchoHz || 0) / MHZ + (em.deriva ? 2 * em.deriva.amplitudHz / MHZ : 0);
+    const spans = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+    const spanMhz = spans.find((v) => v >= anchoMhz * 2.5) || 1000;
+    let rbw = RBW_HZ[0][0];
+    RBW_HZ.forEach(([t, hz]) => { if (hz <= spanMhz * MHZ / 200) rbw = t; });
+    const p = Number(em.potenciaDbm) || 0;
+    return {
+      modo: 'SPECTRUM',
+      freqGhz: Number((em.fcHz / 1e9).toFixed(7)),
+      spanMhz,
+      rbw,
+      refDbm: Math.max(-80, Math.min(20, Math.ceil((p + 5) / 10) * 10)),
+      preamp: p < -70
+    };
+  }
+
+  // ===================================================================================
   // Panel
   // ===================================================================================
   const TIPOS_NUEVA = {
@@ -415,10 +550,13 @@
     // Despues del ajuste de escala de la carcasa (registrado antes en la pagina)
     global.addEventListener('resize', ajustarAlAnalizador);
     global.addEventListener('load', ajustarAlAnalizador);
+    global.setInterval(vigilarGuia, 400);
   }
 
   // Pestaña visible del panel: 'escenario' | 'senales' | 'cable'
   let pestanaActiva = 'escenario';
+  let guiaAbierta = false;     // guia paso a paso a la vista
+  let objetivoLibre = 0;       // indice de la señal a ver en el laboratorio libre
 
   function pintar() {
     if (!panel) return;
@@ -435,8 +573,14 @@
       el('button', { class: 'gen-cerrar', type: 'button', title: 'Cerrar', text: '×', onclick: () => panel.classList.remove('abierto') })
     ]));
     const sel = el('select', { class: 'gen-select', title: 'Escenario', onchange: (ev) => { seleccionar(ev.target.value); pintar(); } });
-    ['Referencia', 'Interferencia externa', 'Problema del emplazamiento'].forEach((cat) => {
-      const grupo = el('optgroup', { label: cat === 'Referencia' ? 'Referencia' : cat === 'Interferencia externa' ? 'Interferencias externas' : 'Problemas del emplazamiento' });
+    const NOMBRES_CATEGORIA = {
+      'Práctica libre': 'Práctica libre',
+      'Referencia': 'Referencia',
+      'Interferencia externa': 'Interferencias externas',
+      'Problema del emplazamiento': 'Problemas del emplazamiento'
+    };
+    Object.keys(NOMBRES_CATEGORIA).forEach((cat) => {
+      const grupo = el('optgroup', { label: NOMBRES_CATEGORIA[cat] });
       CATALOGO.filter((c) => c.categoria === cat).forEach((c) => {
         const o = el('option', { value: c.id, text: c.nombre });
         if (c.id === id) o.selected = true;
@@ -464,18 +608,40 @@
     });
     cuerpo.appendChild(barra);
 
-    // Escenario: descripcion y configuracion del analizador
+    // Escenario: descripcion y configuracion del analizador (automatica o guiada)
     const pe = paginas.escenario;
     if (entrada) {
       pe.appendChild(el('p', { class: 'gen-desc', text: entrada.descripcion }));
       pe.appendChild(el('p', { class: 'gen-como' }, [el('b', { text: 'Cómo verlo: ' }), entrada.comoVerlo]));
     }
+    if (id === ID_LIBRE) {
+      const visibles = esc.emisores.map((em, i) => ({ em, i })).filter((x) => !x.em.pim);
+      if (!visibles.length) {
+        pe.appendChild(el('p', { class: 'gen-meta', text: 'No hay señales: añade una en la pestaña Señales.' }));
+      } else {
+        if (!visibles.some((x) => x.i === objetivoLibre)) objetivoLibre = visibles[0].i;
+        const selObj = el('select', { class: 'gen-select gen-objetivo', title: 'Señal que quieres ver', onchange: (ev) => { objetivoLibre = Number(ev.target.value); pintar(); } });
+        visibles.forEach((x) => {
+          const o = el('option', { value: String(x.i), text: `${x.em.nombre} · ${fmtMhz(x.em.fcHz)} · ${x.em.potenciaDbm} dBm` });
+          if (x.i === objetivoLibre) o.selected = true;
+          selObj.appendChild(o);
+        });
+        pe.appendChild(el('label', { class: 'gen-campo' }, ['Señal a ver', selObj]));
+      }
+    }
+    const sug = sugerenciaActual();
     const estadoMsg = el('div', { class: 'gen-msg' });
     pe.appendChild(el('div', { class: 'gen-botones' }, [
-      entrada ? el('button', { class: 'gen-btn principal', type: 'button', text: 'Configurar analizador', onclick: () => { estadoMsg.textContent = aplicarSugerencia(entrada.sugerencia); } }) : null,
-      entrada ? el('button', { class: 'gen-btn', type: 'button', text: 'Restaurar escenario', onclick: () => { restaurar(id); refrescarAnalizador(); pintar(); } }) : null
+      sug ? el('button', { class: 'gen-btn principal', type: 'button', text: 'Configurar analizador', title: 'El simulador pone el FSH4 en la configuración sugerida', onclick: () => { estadoMsg.textContent = aplicarSugerencia(sug); actualizarGuia(); } }) : null,
+      sug ? el('button', {
+        class: `gen-btn gen-btn-guia${guiaAbierta ? ' activa' : ''}`, type: 'button', text: guiaAbierta ? 'Ocultar guía' : 'Configurarlo yo (guía)',
+        title: 'Muestra los pasos para configurar tú el FSH4 con sus teclas',
+        onclick: () => { guiaAbierta = !guiaAbierta; pintar(); }
+      }) : null,
+      entrada ? el('button', { class: 'gen-btn', type: 'button', text: id === ID_LIBRE ? 'Empezar de cero' : 'Restaurar escenario', onclick: () => { restaurar(id); refrescarAnalizador(); pintar(); } }) : null
     ]));
     pe.appendChild(estadoMsg);
+    if (sug && guiaAbierta) pe.appendChild(el('ol', { class: 'gen-guia' }));
 
     // Señales
     const lista = el('div', { class: 'gen-lista' });
@@ -495,6 +661,46 @@
     if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
 
     pestanas.forEach(([clave]) => cuerpo.appendChild(paginas[clave]));
+    actualizarGuia();
+  }
+
+  // Sugerencia del escenario actual; en el laboratorio libre, la de la señal elegida
+  function sugerenciaActual() {
+    const id = S().idEscenario();
+    if (id === ID_LIBRE) return sugerenciaParaSenal(S().escenario().emisores[objetivoLibre]);
+    const c = entradaCatalogo(id);
+    return c ? c.sugerencia : null;
+  }
+
+  // Marca los pasos hechos y el siguiente. Se llama al pintar y periodicamente mientras
+  // la guia esta a la vista, para seguir lo que se hace con las teclas del analizador.
+  function actualizarGuia() {
+    if (!panel) return;
+    const ol = panel.querySelector('.gen-guia');
+    if (!ol) return;
+    const pasos = evaluarGuia(sugerenciaActual());
+    const firma = pasos.map((p) => `${p.que}|${p.hecho ? 1 : 0}`).join(';');
+    if (ol.dataset.firma === firma) return;
+    ol.dataset.firma = firma;
+    ol.innerHTML = '';
+    const siguiente = pasos.findIndex((p) => !p.hecho);
+    pasos.forEach((p, i) => {
+      const cls = p.hecho ? ' hecho' : i === siguiente ? ' siguiente' : '';
+      ol.appendChild(el('li', { class: `gen-paso${cls}` }, [
+        el('span', { class: 'gen-paso-que', text: p.que }),
+        el('span', { class: 'gen-paso-como', text: p.como })
+      ]));
+    });
+    ol.appendChild(el('li', {
+      class: `gen-guia-fin${siguiente < 0 ? ' hecho' : ''}`,
+      text: siguiente < 0 ? '✓ Analizador configurado: ya puedes ver el escenario.' : `${pasos.length - pasos.filter((p) => !p.hecho).length} de ${pasos.length} pasos hechos`
+    }));
+  }
+
+  function vigilarGuia() {
+    try {
+      if (panel && guiaAbierta && pestanaActiva === 'escenario' && panel.classList.contains('abierto')) actualizarGuia();
+    } catch (err) { /* la guia nunca debe romper el simulador */ }
   }
   function etiquetaOrigen(em) {
     const o = em.origen || 'Interferencia';
@@ -702,7 +908,16 @@
     restaurar: (id) => { restaurar(id || S().idEscenario()); refrescarAnalizador(); pintar(); },
     // Vuelve a crear todos los escenarios del catalogo desde cero (pruebas automaticas)
     restaurarTodo: () => { registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar(); },
-    aplicarSugerencia: (id) => { const c = entradaCatalogo(id || S().idEscenario()); return c ? aplicarSugerencia(c.sugerencia) : 'Sin sugerencia'; },
+    aplicarSugerencia: (id) => {
+      if (!id || id === S().idEscenario()) { const s = sugerenciaActual(); return s ? aplicarSugerencia(s) : 'Sin sugerencia'; }
+      const c = entradaCatalogo(id);
+      return c && c.sugerencia ? aplicarSugerencia(c.sugerencia) : 'Sin sugerencia';
+    },
+    // Guia paso a paso del escenario actual: [{ que, como, hecho }]
+    guia: () => evaluarGuia(sugerenciaActual()),
+    sugerenciaActual: () => sugerenciaActual(),
+    elegirObjetivo: (i) => { objetivoLibre = i; pintar(); },
+    mostrarGuia: (v) => { guiaAbierta = v !== false; pintar(); },
     escenario: () => S().escenario(),
     notificarCambio: cambio,
     pintarPanel: pintar

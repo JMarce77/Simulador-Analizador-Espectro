@@ -367,3 +367,108 @@
 .gen-cable .gen-btn {
   margin-top: 4px;
 }
+
+/* ---------- Guia paso a paso (configurar uno mismo el FSH4) ---------- */
+.gen-btn.gen-btn-guia.activa {
+  background: #3b2f0a;
+  border-color: #eab308;
+  color: #fde68a;
+}
+
+.gen-objetivo {
+  width: 100%;
+}
+
+.gen-pagina > .gen-campo {
+  margin: 0 0 8px;
+}
+
+.gen-guia {
+  list-style: none;
+  counter-reset: paso;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gen-paso {
+  counter-increment: paso;
+  position: relative;
+  padding: 4px 8px 4px 30px;
+  background: #111c2e;
+  border: 1px solid #22324b;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gen-paso::before {
+  content: counter(paso);
+  position: absolute;
+  left: 7px;
+  top: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #22324b;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.gen-paso-que {
+  color: #e6edf7;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gen-paso-como {
+  color: #94a3b8;
+  font-size: 11px;
+  font-family: Consolas, 'Cascadia Mono', monospace;
+}
+
+.gen-paso.siguiente {
+  border-color: #eab308;
+  background: #1f1a08;
+}
+
+.gen-paso.siguiente::before {
+  background: #eab308;
+  color: #1f1a08;
+}
+
+.gen-paso.siguiente .gen-paso-como {
+  color: #fde68a;
+}
+
+.gen-paso.hecho {
+  border-color: #166534;
+  background: #0c1f14;
+}
+
+.gen-paso.hecho::before {
+  content: '✓';
+  background: #16a34a;
+  color: #f0fdf4;
+}
+
+.gen-paso.hecho .gen-paso-que {
+  color: #86efac;
+}
+
+.gen-guia-fin {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.gen-guia-fin.hecho {
+  color: #4ade80;
+  font-weight: 600;
+}
