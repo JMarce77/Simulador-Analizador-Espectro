@@ -369,6 +369,170 @@
   }
 
   // ===================================================================================
+  // Ficheros de escenario (JSON) y estado guardado entre sesiones
+  // ===================================================================================
+  const FORMATO_ESCENARIO = 'fsh4-escenario';
+  const TIPOS_EMISOR = ['cw', 'banda', 'ruido'];
+  const copia = (o) => JSON.parse(JSON.stringify(o));
+  const definicion = (esc) => ({ emisores: esc.emisores, cable: esc.cable || null, dut: esc.dut || null });
+
+  // Escenario actual (con los cambios hechos en el panel) listo para guardar en un fichero
+  function exportarEscenario() {
+    const id = S().idEscenario();
+    const c = entradaCatalogo(id) || {};
+    return copia({
+      formato: FORMATO_ESCENARIO,
+      version: 1,
+      nombre: c.nombre || S().escenario().nombre || id,
+      descripcion: c.descripcion || '',
+      comoVerlo: c.comoVerlo || '',
+      sugerencia: c.sugerencia || null,
+      escenario: definicion(S().escenario())
+    });
+  }
+
+  // Devuelve un texto con el problema, o '' si el fichero es valido
+  function validarEscenario(d) {
+    if (!d || typeof d !== 'object') return 'el fichero no contiene un objeto JSON';
+    if (d.formato !== FORMATO_ESCENARIO) return `no es un escenario del simulador (formato "${d.formato || '?'}")`;
+    if (typeof d.nombre !== 'string' || !d.nombre.trim()) return 'falta el nombre del escenario';
+    const esc = d.escenario;
+    if (!esc || !Array.isArray(esc.emisores)) return 'falta la lista de señales (escenario.emisores)';
+    for (let i = 0; i < esc.emisores.length; i += 1) {
+      const em = esc.emisores[i];
+      const n = `señal ${i + 1}`;
+      if (!em || typeof em !== 'object') return `${n}: no es un objeto`;
+      if (typeof em.nombre !== 'string') return `${n}: falta el nombre`;
+      if (TIPOS_EMISOR.indexOf(em.tipo) < 0) return `${n} (${em.nombre}): tipo "${em.tipo}" no válido (cw, banda o ruido)`;
+      if (!(Number(em.fcHz) > 0 && Number(em.fcHz) <= 8e9)) return `${n} (${em.nombre}): frecuencia fcHz no válida`;
+      if (!Number.isFinite(Number(em.potenciaDbm))) return `${n} (${em.nombre}): potencia no válida`;
+      if (em.tipo !== 'cw' && !(Number(em.anchoHz) > 0)) return `${n} (${em.nombre}): falta el ancho de banda (anchoHz)`;
+    }
+    if (esc.cable) {
+      if (!S().modelosCable[esc.cable.modelo]) return `modelo de cable desconocido: ${esc.cable.modelo}`;
+      if (!(Number(esc.cable.longitudM) > 0) || !Array.isArray(esc.cable.reflexiones)) return 'datos del cable incompletos';
+    }
+    const sug = d.sugerencia;
+    if (sug && !(NOMBRE_MODO[sug.modo] && Number(sug.freqGhz) > 0 && Number(sug.spanMhz) > 0)) return 'sugerencia de configuración no válida';
+    return '';
+  }
+
+  function idImportado(nombre) {
+    const base = String(nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'escenario';
+    return `importado-${base}`;
+  }
+
+  // Añade (o sustituye) un escenario importado en el catalogo, sin seleccionarlo
+  function registrarImportado(d) {
+    const id = idImportado(d.nombre);
+    const def = copia(d.escenario);
+    if (!def.dut) def.dut = dutFiltro();
+    const enCatalogo = CATALOGO.some((c) => c.id !== id && c.nombre === d.nombre);
+    const entrada = {
+      id, categoria: 'Importado', importado: true,
+      nombre: enCatalogo ? `${d.nombre} (importado)` : d.nombre,
+      descripcion: d.descripcion || 'Escenario importado de un fichero.',
+      comoVerlo: d.comoVerlo || 'Sin indicaciones: configura el analizador libremente.',
+      sugerencia: d.sugerencia || null,
+      original: copia(d),
+      crear: () => copia(def)
+    };
+    const i = CATALOGO.findIndex((c) => c.id === id);
+    if (i >= 0) CATALOGO[i] = entrada; else CATALOGO.push(entrada);
+    S().registrarEscenario(id, construir(entrada));
+    return id;
+  }
+
+  // Importa un escenario desde un objeto o desde el texto del fichero
+  function importarEscenario(datos) {
+    let d = datos;
+    if (typeof datos === 'string') {
+      try { d = JSON.parse(datos); } catch (err) { return { ok: false, mensaje: 'El fichero no es JSON válido' }; }
+    }
+    const error = validarEscenario(d);
+    if (error) return { ok: false, mensaje: `No se puede importar: ${error}` };
+    const id = registrarImportado(d);
+    seleccionar(id);
+    return { ok: true, id, mensaje: `Escenario importado: ${entradaCatalogo(id).nombre}` };
+  }
+
+  // Importa y deja el resultado a la vista en la pestaña Escenario
+  function importarYAvisar(datos) {
+    const r = importarEscenario(datos);
+    mensajePanel = r.mensaje;
+    pestanaActiva = 'escenario';
+    return r;
+  }
+
+  function quitarImportado(id) {
+    const i = CATALOGO.findIndex((c) => c.id === id && c.importado);
+    if (i < 0) return false;
+    CATALOGO.splice(i, 1);
+    if (S().idEscenario() === id) seleccionar(CATALOGO[0].id);
+    return true;
+  }
+
+  // Estado del generador para guardarlo entre sesiones: escenario elegido, escenarios
+  // importados y solo los escenarios del catalogo que se han modificado en el panel.
+  function exportarEstado() {
+    const todos = S().escenarios();
+    const modificados = {};
+    CATALOGO.forEach((c) => {
+      const actual = todos[c.id];
+      if (!actual) return;
+      const def = JSON.stringify(definicion(actual));
+      if (def !== JSON.stringify(definicion(construir(c)))) modificados[c.id] = JSON.parse(def);
+    });
+    return {
+      id: S().idEscenario(),
+      objetivoLibre,
+      importados: CATALOGO.filter((c) => c.importado).map((c) => c.original),
+      modificados
+    };
+  }
+
+  function importarEstado(g) {
+    if (!g || typeof g !== 'object') return;
+    (Array.isArray(g.importados) ? g.importados : []).forEach((d) => { if (!validarEscenario(d)) registrarImportado(d); });
+    Object.keys(g.modificados || {}).forEach((id) => {
+      const c = entradaCatalogo(id);
+      const def = g.modificados[id];
+      if (c && def && Array.isArray(def.emisores)) {
+        S().registrarEscenario(id, Object.assign({ nombre: c.nombre, categoria: c.categoria }, construir(c), copia(def)));
+      }
+    });
+    if (Number.isInteger(g.objetivoLibre)) objetivoLibre = g.objetivoLibre;
+    if (g.id && entradaCatalogo(g.id)) S().seleccionarEscenario(g.id);
+    refrescarAnalizador();
+    pintar();
+  }
+
+  function descargarEscenario() {
+    const d = exportarEscenario();
+    const nombre = `fsh4-escenario-${idImportado(d.nombre).replace(/^importado-/, '')}.json`;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }));
+    const a = el('a', { href: url, download: nombre });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return `Guardado en ${nombre}`;
+  }
+
+  function elegirFicheroEscenario() {
+    const input = el('input', { type: 'file', accept: '.json,application/json' });
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      const lector = new FileReader();
+      lector.onload = () => { importarYAvisar(String(lector.result)); pintar(); };
+      lector.readAsText(f);
+    });
+    input.click();
+  }
+
+  // ===================================================================================
   // Guia paso a paso: los mismos ajustes de la sugerencia, pero para hacerlos uno mismo
   // con las teclas del analizador. Cada paso sabe comprobar si ya esta hecho.
   // ===================================================================================
@@ -557,6 +721,7 @@
   let pestanaActiva = 'escenario';
   let guiaAbierta = false;     // guia paso a paso a la vista
   let objetivoLibre = 0;       // indice de la señal a ver en el laboratorio libre
+  let mensajePanel = '';       // aviso para la proxima vez que se pinte el panel (importar, exportar)
 
   function pintar() {
     if (!panel) return;
@@ -577,7 +742,8 @@
       'Práctica libre': 'Práctica libre',
       'Referencia': 'Referencia',
       'Interferencia externa': 'Interferencias externas',
-      'Problema del emplazamiento': 'Problemas del emplazamiento'
+      'Problema del emplazamiento': 'Problemas del emplazamiento',
+      'Importado': 'Importados de fichero'
     };
     Object.keys(NOMBRES_CATEGORIA).forEach((cat) => {
       const grupo = el('optgroup', { label: NOMBRES_CATEGORIA[cat] });
@@ -586,9 +752,29 @@
         if (c.id === id) o.selected = true;
         grupo.appendChild(o);
       });
-      sel.appendChild(grupo);
+      if (grupo.children.length) sel.appendChild(grupo);
     });
     cuerpo.appendChild(sel);
+
+    // Ficheros de escenario y datos guardados del simulador
+    const P = global.FSH4Persistencia;
+    cuerpo.appendChild(el('div', { class: 'gen-ficheros' }, [
+      el('button', {
+        class: 'gen-enlace', type: 'button', text: '⭳ Exportar', title: 'Guarda el escenario actual, con tus cambios, en un fichero JSON',
+        onclick: () => { mensajePanel = descargarEscenario(); pestanaActiva = 'escenario'; pintar(); }
+      }),
+      el('button', {
+        class: 'gen-enlace', type: 'button', text: '⭱ Importar', title: 'Abre un escenario guardado en un fichero JSON',
+        onclick: elegirFicheroEscenario
+      }),
+      P ? el('button', {
+        class: 'gen-enlace peligro', type: 'button', text: '⟲ Borrar lo guardado',
+        title: 'El simulador recuerda entre sesiones los ajustes del analizador, los datasets y los escenarios. Esto lo borra todo y vuelve al estado inicial.',
+        onclick: () => {
+          if (global.confirm('¿Borrar todo lo guardado (ajustes, datasets y escenarios modificados o importados) y volver al estado inicial?')) P.borrar();
+        }
+      }) : null
+    ]));
 
     // Pestañas: el contenido se reparte para que quepa en la altura del analizador
     const pestanas = [
@@ -630,7 +816,8 @@
       }
     }
     const sug = sugerenciaActual();
-    const estadoMsg = el('div', { class: 'gen-msg' });
+    const estadoMsg = el('div', { class: `gen-msg${/^No se puede|no es JSON/.test(mensajePanel) ? ' error' : ''}`, text: mensajePanel });
+    mensajePanel = '';
     pe.appendChild(el('div', { class: 'gen-botones' }, [
       sug ? el('button', { class: 'gen-btn principal', type: 'button', text: 'Configurar analizador', title: 'El simulador pone el FSH4 en la configuración sugerida', onclick: () => { estadoMsg.textContent = aplicarSugerencia(sug); actualizarGuia(); } }) : null,
       sug ? el('button', {
@@ -638,7 +825,11 @@
         title: 'Muestra los pasos para configurar tú el FSH4 con sus teclas',
         onclick: () => { guiaAbierta = !guiaAbierta; pintar(); }
       }) : null,
-      entrada ? el('button', { class: 'gen-btn', type: 'button', text: id === ID_LIBRE ? 'Empezar de cero' : 'Restaurar escenario', onclick: () => { restaurar(id); refrescarAnalizador(); pintar(); } }) : null
+      entrada ? el('button', { class: 'gen-btn', type: 'button', text: id === ID_LIBRE ? 'Empezar de cero' : 'Restaurar escenario', onclick: () => { restaurar(id); refrescarAnalizador(); pintar(); } }) : null,
+      entrada && entrada.importado ? el('button', {
+        class: 'gen-btn', type: 'button', text: 'Quitar importado', title: 'Quita este escenario de la lista (el fichero no se borra)',
+        onclick: () => { quitarImportado(id); mensajePanel = `Quitado: ${entrada.nombre}`; pintar(); }
+      }) : null
     ]));
     pe.appendChild(estadoMsg);
     if (sug && guiaAbierta) pe.appendChild(el('ol', { class: 'gen-guia' }));
@@ -907,7 +1098,18 @@
     seleccionar: (id) => { const ok = seleccionar(id); pintar(); return ok; },
     restaurar: (id) => { restaurar(id || S().idEscenario()); refrescarAnalizador(); pintar(); },
     // Vuelve a crear todos los escenarios del catalogo desde cero (pruebas automaticas)
-    restaurarTodo: () => { registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar(); },
+    restaurarTodo: () => {
+      for (let i = CATALOGO.length - 1; i >= 0; i -= 1) if (CATALOGO[i].importado) CATALOGO.splice(i, 1);
+      objetivoLibre = 0;
+      registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar();
+    },
+    // Ficheros de escenario (JSON)
+    exportarEscenario,
+    importarEscenario: (d) => { const r = importarYAvisar(d); pintar(); return r; },
+    quitarImportado: (id) => { const ok = quitarImportado(id); pintar(); return ok; },
+    // Estado para guardarlo entre sesiones (lo usa FSH4Persistencia)
+    exportarEstado,
+    importarEstado,
     aplicarSugerencia: (id) => {
       if (!id || id === S().idEscenario()) { const s = sugerenciaActual(); return s ? aplicarSugerencia(s) : 'Sin sugerencia'; }
       const c = entradaCatalogo(id);

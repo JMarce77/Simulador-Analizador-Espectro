@@ -16,3 +16,5 @@ scripts de esta carpeta y la ejecuta sin ventana. Sale con código 0 si no hay f
 
 `pendiente(...)` marca un fallo conocido: se informa pero no hace fallar la batería.
 Cuando se corrige, la batería avisa ("ya funciona") para convertirlo en `prueba(...)`.
+
+La pagina de pruebas define `window.FSH4_PRUEBAS = true`: asi el simulador no recupera la sesion guardada en el navegador ni guarda nada (`js/persistencia.js`). Las pruebas de persistencia usan un almacen en memoria (`FSH4Persistencia.usarAlmacen`).

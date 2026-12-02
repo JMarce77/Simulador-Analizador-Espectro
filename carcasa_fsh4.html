@@ -310,6 +310,7 @@
   <script src="js/menus.js"></script>
   <script src="js/modos.js"></script>
   <script src="js/generador.js"></script>
+  <script src="js/persistencia.js"></script>
   <script src="js/audio.js"></script>
   <script>
     // Escala la carcasa para que quepa entera en la ventana sin scroll (nunca la agranda)
@@ -336,6 +337,7 @@
       window.FSH4Grafica.renderizar();
       window.FSH4Controles.iniciar();
       window.FSH4Menus.iniciar();
+      window.FSH4Persistencia.iniciar();   // recupera la sesion anterior
     })();
   </script>
 </body>

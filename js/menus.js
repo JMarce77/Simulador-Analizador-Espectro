@@ -2235,6 +2235,25 @@
     menuRaiz: menuRaiz,
     iniciar: iniciarMenus,
     aplicarMenu: aplicarMenu,
+    // Preferencias de usuario y datasets de las teclas USER (persistencia entre sesiones)
+    preferencias: () => JSON.parse(JSON.stringify({ usuario: preferenciasUsuario, teclasUsuario: datasetsTeclaUsuario })),
+    fijarPreferencias: (p) => {
+      if (!p || typeof p !== 'object') return;
+      if (p.usuario && typeof p.usuario === 'object') {
+        ['capturaFormato', 'capturaDataset', 'presetDataset', 'presetModo'].forEach((k) => {
+          if (k in p.usuario) preferenciasUsuario[k] = p.usuario[k];
+        });
+      }
+      if (Array.isArray(p.teclasUsuario)) {
+        p.teclasUsuario.forEach((ds, i) => { if (i < datasetsTeclaUsuario.length) datasetsTeclaUsuario[i] = ds || null; });
+      }
+      indiceRecallActual = 0;
+    },
+    restablecerPreferencias: () => {
+      Object.assign(preferenciasUsuario, { capturaFormato: 'PNG', capturaDataset: false, presetDataset: null, presetModo: 'Default' });
+      datasetsEjemploUsuario.forEach((ds, i) => { datasetsTeclaUsuario[i] = ds; });
+      indiceRecallActual = 0;
+    },
     refrescar: refrescarPantalla,
     ajustarPaso: ajustarParametroPorPaso,
     moverVertical: moverVertical,

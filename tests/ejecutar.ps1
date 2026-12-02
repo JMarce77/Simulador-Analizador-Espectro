@@ -27,7 +27,7 @@ Get-ChildItem -Path $dirTests -Filter 'prueba_*.js' | Sort-Object Name | ForEach
 $etiquetas = ($scripts | ForEach-Object { '<script src="' + $_ + '"></script>' }) -join "`n"
 
 if ($html.IndexOf('<head>') -lt 0 -or $html.IndexOf('</body>') -lt 0) { throw 'carcasa_fsh4.html sin <head> o </body>' }
-$html = $html.Replace('<head>', "<head>`n" + $base).Replace('</body>', $etiquetas + "`n</body>")
+$html = $html.Replace('<head>', "<head>`n" + $base + "`n<script>window.FSH4_PRUEBAS = true;</script>").Replace('</body>', $etiquetas + "`n</body>")
 $pagina = Join-Path $trabajo 'pruebas.html'
 [System.IO.File]::WriteAllText($pagina, $html, $utf8)
 

@@ -72,6 +72,7 @@
     if (global.FSH4Menus.cancelar) global.FSH4Menus.cancelar();
     // PRESET conserva el modo activo (manual 3.3): primero se vuelve a Spectrum
     if (global.FSH4Estado.obtener().modo !== 'SPECTRUM') global.FSH4Modos.activar('SPECTRUM');
+    global.FSH4Menus.restablecerPreferencias();   // un Preset Mode "User Defined" cambiaria PRESET
     document.getElementById('btn-preset').click();
     global.FSH4Generador.restaurarTodo();
     global.FSH4Generador.seleccionar('wcdma-2100');
