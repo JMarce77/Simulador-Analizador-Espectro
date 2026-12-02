@@ -198,7 +198,8 @@
     };
     const bien = aclr(-10);                                             // 10 dB de atenuacion
     const mal = aclr(-20);                                              // 0 dB: -3.7 dBm en el mezclador
-    cerca(bien, -45, 1.5, 'ACLR con Ref -10 dBm');
+    // -50 dBc del transmisor mas la regeneracion propia con 10 dB de atenuacion (unos -57 dBc)
+    cerca(bien, -49.2, 1, 'ACLR con Ref -10 dBm');
     esperar(mal > bien + 2, `ACLR con Ref -20 dBm (${mal.toFixed(1)}) peor que con -10 dBm (${bien.toFixed(1)})`);
   });
 })();

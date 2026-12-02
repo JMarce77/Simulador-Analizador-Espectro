@@ -51,7 +51,7 @@
     'wcdma-2100': {
       nombre: 'Estacion WCDMA 2.1 GHz',
       emisores: [
-        { nombre: 'Portadora WCDMA', tipo: 'banda', estandar: '3GPP WCDMA', fcHz: 2.1e9, anchoHz: 3.84e6, potenciaDbm: -3.7, aclrDbc: -45, evmPct: 3.2 }
+        { nombre: 'Portadora WCDMA', tipo: 'banda', estandar: '3GPP WCDMA', fcHz: 2.1e9, anchoHz: 3.84e6, potenciaDbm: -3.7, aclrDbc: -50, evmPct: 3.2 }
       ],
       // Cable de alimentacion: modelo, longitud y reflexiones (perdida de retorno en dB)
       cable: {
@@ -216,13 +216,32 @@
     const b = e.fcHz + w / 2;
     const segs = [{ a, b, p }];
     if (e.tipo === 'banda' && typeof e.aclrDbc === 'number') {
-      // Fuga a 1.er y 2.o canal adyacente (regeneracion espectral del amplificador)
-      const p1 = p * Math.pow(10, e.aclrDbc / 10);
-      const p2 = p * Math.pow(10, (e.aclrDbc - 15) / 10);
+      // Fuga a los canales adyacentes (regeneracion espectral del amplificador): dos escalones
+      // pegados al borde del canal, de un ancho de canal cada uno; el segundo, 15 dB mas bajo.
+      // aclrDbc es el ACLR que mediria el analizador: la potencia en el canal adyacente (mismo
+      // ancho, a la separacion de canales del estandar) respecto a la del canal. Como ese canal
+      // no empieza en el borde, el escalon se ajusta para que reciba justo esa potencia.
+      const k2 = Math.pow(10, -15 / 10);
+      const s = Math.max(w, Math.min(2 * w, separacionCanalHz(e)));
+      const enAdyacente = (2 * w - s) + k2 * (s - w);              // Hz de escalon 1 equivalentes
+      const p1 = p * Math.pow(10, e.aclrDbc / 10) * w / enAdyacente;
+      const p2 = p1 * k2;
       segs.push({ a: b, b: b + w, p: p1 }, { a: a - w, b: a, p: p1 });
       segs.push({ a: b + w, b: b + 2 * w, p: p2 }, { a: a - 2 * w, b: a - w, p: p2 });
     }
     return segs;
+  }
+
+  // Separacion entre centros de canales adyacentes: la del estandar respecto al ancho ocupado
+  // (WCDMA 5 MHz para 3.84 MHz, LTE 10 MHz para 9 MHz...). Un emisor puede fijarla con espaciadoHz.
+  const SEPARACION_RELATIVA = {
+    '3GPP WCDMA': 5 / 3.84, 'LTE FDD': 1 / 0.9, 'LTE TDD': 1 / 0.9, 'NR': 100 / 98, 'GSM': 1,
+    'NB-IoT': 0.2 / 0.18, 'DVB-T': 8 / 7.61, 'CDMA2000': 1.25 / 1.2288
+  };
+  function separacionCanalHz(e) {
+    if (Number(e.espaciadoHz) > 0) return Number(e.espaciadoHz);
+    const w = Math.max(1, e.anchoHz);
+    return w * (SEPARACION_RELATIVA[e.estandar] || 1.3);              // 1.3: como User Std en ACLR
   }
 
   // Aporte (mW) del ruido de fase de una portadora a un RBW situado a d Hz de su borde.

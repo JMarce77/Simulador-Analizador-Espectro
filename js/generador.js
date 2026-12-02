@@ -28,13 +28,13 @@
   function lte(nombre, fcMhz, bwMhz, p, extra) {
     return Object.assign({
       nombre, tipo: 'banda', estandar: 'LTE FDD', origen: 'BTS', fcHz: fcMhz * MHZ, anchoHz: bwMhz * 0.9 * MHZ,
-      nRb: Math.round(bwMhz * 5), potenciaDbm: p, aclrDbc: -45, evmPct: 2.4, cellId: 1
+      nRb: Math.round(bwMhz * 5), potenciaDbm: p, aclrDbc: -50, evmPct: 2.4, cellId: 1
     }, extra || {});
   }
   function wcdma(nombre, fcMhz, p, codigo, extra) {
     return Object.assign({
       nombre, tipo: 'banda', estandar: '3GPP WCDMA', origen: 'BTS', fcHz: fcMhz * MHZ, anchoHz: 3.84 * MHZ,
-      potenciaDbm: p, aclrDbc: -45, evmPct: 3.0, codigo: codigo
+      potenciaDbm: p, aclrDbc: -50, evmPct: 3.0, codigo: codigo
     }, extra || {});
   }
   function gsm(nombre, fcMhz, p, bsic, extra) {

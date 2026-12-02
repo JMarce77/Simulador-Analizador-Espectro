@@ -81,12 +81,10 @@
     entre(E().spanMhz, 25, 27.5, 'span que cubre Adj y Alt1');
     cerca(r.totalDbm, -3.7, 0.5, 'potencia del canal (dBm)');
     igual(r.adj.length, 2, 'Adj y Alt1');
-    // La fuga del modelo ocupa 3.84 MHz pegados al borde del canal (1.92..5.76 MHz) y el canal
-    // adyacente esta en 3.08..6.92 MHz: solapan un 70 % (mas un poco del 2.o escalon, -15 dB),
-    // asi que el ACLR medido es unos 1.5 dB mejor que el aclrDbc del emisor.
-    const solape = 10 * Math.log10((5.76 - 3.08) / 3.84 + ((6.92 - 5.76) / 3.84) * Math.pow(10, -1.5));
-    cerca(r.adj[0].inf.dbc, -45 + solape, 1, 'Adj inferior (dBc)');
-    cerca(r.adj[0].sup.dbc, -45 + solape, 1, 'Adj superior (dBc)');
+    // aclrDbc del emisor (-50) = ACLR medido en el canal adyacente a 5 MHz, mas la regeneracion
+    // propia del analizador con 10 dB de atenuacion (unos -57 dBc): -49.2 dBc
+    cerca(r.adj[0].inf.dbc, -49.2, 1, 'Adj inferior (dBc)');
+    cerca(r.adj[0].sup.dbc, -49.2, 1, 'Adj superior (dBc)');
     esperar(r.adj[1].sup.dbc < -55, 'Alt1 por debajo de -55 dBc: ' + r.adj[1].sup.dbc);
     // Check Channel Limits: pasa con la portadora sana...
     A.sk(3); A.elegir('Check Channel Limits');
@@ -96,9 +94,34 @@
     G().notificarCambio();
     A.traza();
     const r2 = Med().resultado();
-    cerca(r2.adj[0].sup.dbc, -35 + solape, 1, 'Adj con mas fuga');
+    cerca(r2.adj[0].sup.dbc, -35, 1, 'Adj con mas fuga');
     esperar(!r2.pasa, 'falla el limite de -45 dBc');
     esperar(/FAIL/.test(bannerTexto()), 'barra con FAIL: ' + bannerTexto());
+  });
+
+  prueba('ACLR: la fuga del emisor (aclrDbc) es la que se mide en el canal adyacente de cada estandar', () => {
+    const casos = [
+      { estandar: 'LTE FDD', fcHz: 1.8425e9, anchoHz: 9e6, aclrDbc: -40 },
+      // User Std: separacion de 1.3 x el ancho de canal, la misma que supone el modelo
+      { estandar: 'Otro', activo: 'User Std', fcHz: 2.4e9, anchoHz: 5e6, aclrDbc: -38 }
+      // GSM y CDMA2000 no: con canales casi pegados (0 y 21 kHz de guarda), el faldon del RBW
+      // sobre el borde abrupto de la portadora del modelo ya pone mas de -40 dBc en el adyacente
+    ];
+    casos.forEach((c) => {
+      G().seleccionar('laboratorio-libre');
+      const em = { nombre: 'Portadora ' + c.estandar, tipo: 'banda', potenciaDbm: -10, armonicosDbc: [], estandar: c.estandar, fcHz: c.fcHz, anchoHz: c.anchoHz, aclrDbc: c.aclrDbc };
+      Object.assign(G().escenario().emisores[0], em);
+      G().notificarCambio();
+      Est().actualizar({ estandarActivo: c.activo || c.estandar, anchoCanalMhz: c.anchoHz / 1e6, frecuenciaCentroGhz: c.fcHz / 1e9, referenciaDbm: -20 });
+      Med().activar('ACLR');
+      Est().actualizar({ frecuenciaCentroGhz: c.fcHz / 1e9 });
+      // User Std: el ancho y la separacion se teclean (Channel BW y Channel Spacing)
+      if (c.activo) Est().actualizar({ anchoCanalMhz: c.anchoHz / 1e6, aclrEspMhz: 1.3 * c.anchoHz / 1e6, spanMhz: 5 * 1.3 * c.anchoHz / 1e6 });
+      A.traza();
+      const r = Med().resultado();
+      cerca(r.adj[0].inf.dbc, c.aclrDbc, 1, c.estandar + ': Adj inferior');
+      cerca(r.adj[0].sup.dbc, c.aclrDbc, 1, c.estandar + ': Adj superior');
+    });
   });
 
   prueba('ACLR: varios canales de transmision y Power Display absoluto', () => {

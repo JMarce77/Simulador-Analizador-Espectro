@@ -61,6 +61,9 @@ Cómo se usan las cifras:
 
 **Señales**
 - Las señales moduladas se modelan como bandas de densidad plana, con escalones de fuga a los canales adyacentes. No hay símbolos ni modulación real.
+- La fuga son dos escalones pegados al borde del canal, de un ancho de canal cada uno; el segundo está 15 dB más bajo. El `aclrDbc` de un emisor es el ACLR que mide el analizador: el escalón se ajusta para que el canal adyacente reciba justo esa potencia, a la separación de canales del estándar (WCDMA, 5 MHz para 3.84 MHz; LTE, 10 MHz para 9 MHz; 1.3 veces el ancho si no hay estándar).
+- Los bordes de las bandas son abruptos. Si apenas hay guarda entre canales (GSM, CDMA2000), el faldón del filtro RBW sobre ese borde ya pone más de −40 dBc en el canal adyacente; con un espectro real, filtrado, sería menos.
+- Las portadoras WCDMA y LTE del catálogo tienen un ACLR de −50 dBc, lo habitual en una estación base (el límite de 3GPP es −45 dBc).
 - Las métricas de DigMod (EVM, códigos) se calculan con fórmulas a partir de la relación señal/ruido e interferencia.
 
 **Distorsión propia del analizador**
