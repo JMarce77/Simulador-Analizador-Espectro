@@ -1,0 +1,75 @@
+# Ejecuta las pruebas automaticas del simulador en Microsoft Edge sin ventana.
+#
+#   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1          (resultado en la consola)
+#   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Abrir   (ademas abre la pagina en el navegador)
+#
+# Monta una copia de carcasa_fsh4.html con los scripts de tests\ al final, la carga
+# en Edge headless y lee el bloque <pre id="resultado">. Codigo de salida 0 si no hay
+# fallos (los fallos conocidos marcados como pendientes no cuentan) y 1 en otro caso.
+param([switch]$Abrir)
+
+$ErrorActionPreference = 'Stop'
+$raiz = Split-Path -Parent $PSScriptRoot
+$dirTests = $PSScriptRoot
+$trabajo = Join-Path $env:TEMP 'fsh4_pruebas'
+New-Item -ItemType Directory -Force -Path $trabajo | Out-Null
+
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$html = [System.IO.File]::ReadAllText((Join-Path $raiz 'carcasa_fsh4.html'), $utf8)
+
+# Rutas relativas del simulador resueltas contra la carpeta del proyecto
+$urlRaiz = 'file:///' + (($raiz -replace '\\', '/') -replace ' ', '%20') + '/'
+$base = '<base href="' + $urlRaiz + '">'
+
+# Orden: marco, ayudas y despues cada fichero prueba_*.js
+$scripts = @('tests/pruebas.js', 'tests/ayudas.js')
+Get-ChildItem -Path $dirTests -Filter 'prueba_*.js' | Sort-Object Name | ForEach-Object { $scripts += 'tests/' + $_.Name }
+$etiquetas = ($scripts | ForEach-Object { '<script src="' + $_ + '"></script>' }) -join "`n"
+
+if ($html.IndexOf('<head>') -lt 0 -or $html.IndexOf('</body>') -lt 0) { throw 'carcasa_fsh4.html sin <head> o </body>' }
+$html = $html.Replace('<head>', "<head>`n" + $base).Replace('</body>', $etiquetas + "`n</body>")
+$pagina = Join-Path $trabajo 'pruebas.html'
+[System.IO.File]::WriteAllText($pagina, $html, $utf8)
+
+$edge = @(
+  "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+  "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $edge) { throw 'No se encuentra Microsoft Edge (msedge.exe)' }
+
+$url = 'file:///' + ($pagina -replace '\\', '/')
+$salida = Join-Path $trabajo 'dom.html'
+$errores = Join-Path $trabajo 'consola.txt'
+$perfil = Join-Path $trabajo 'perfil'
+$argumentos = @(
+  '--headless=new', '--disable-gpu', '--no-first-run', '--allow-file-access-from-files',
+  "--user-data-dir=`"$perfil`"", '--enable-logging=stderr', '--v=0',
+  '--virtual-time-budget=8000', '--dump-dom', "`"$url`""
+)
+Start-Process -FilePath $edge -ArgumentList $argumentos -RedirectStandardOutput $salida -RedirectStandardError $errores -Wait -WindowStyle Hidden
+
+# Errores de JavaScript no capturados (por ejemplo, un error de sintaxis en un modulo)
+$noCapturados = Select-String -Path $errores -Pattern 'Uncaught' | ForEach-Object { $_.Line }
+$noCapturados | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+
+$dom = [System.IO.File]::ReadAllText($salida, $utf8)
+$m = [regex]::Match($dom, '<pre id="resultado"[^>]*>([\s\S]*?)</pre>')
+if (-not $m.Success) {
+  Write-Host 'No se obtuvo resultado: la pagina no llego a ejecutar las pruebas.' -ForegroundColor Red
+  exit 1
+}
+$texto = [System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value)
+foreach ($linea in $texto -split "`n") {
+  $color = 'Gray'
+  if ($linea.StartsWith('OK')) { $color = 'Green' }
+  elseif ($linea.StartsWith('FALLO')) { $color = 'Red' }
+  elseif ($linea.StartsWith('PENDIENTE')) { $color = 'Yellow' }
+  elseif ($linea.StartsWith('RESUMEN')) { $color = 'Cyan' }
+  Write-Host $linea -ForegroundColor $color
+}
+
+if ($Abrir) { Start-Process $url }
+
+$r = [regex]::Match($texto, 'RESUMEN total=(\d+) ok=(\d+) fallos=(\d+) pendientes=(\d+)')
+if (-not $r.Success -or [int]$r.Groups[3].Value -gt 0 -or $noCapturados) { exit 1 }
+exit 0

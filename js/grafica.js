@@ -41,6 +41,8 @@
 
   let semillaBarrido = 0;
   let temporizadorBarrido = null;
+  let barridoPausado = false;   // las pruebas detienen el barrido continuo para ser reproducibles
+  let ultimaListaMarcadores = [];
 
   const PUNTOS_TRAZA = 631; // la traza del FSH tiene 631 pixeles (manual 5.2.1.2)
 
@@ -668,6 +670,7 @@
 
       // Lista de marcadores encima del diagrama: dos por fila, ordenados por numero
       entradas.sort((a, b) => a.orden - b.orden);
+      ultimaListaMarcadores = entradas.map((e) => ({ etiqueta: e.etiqueta, frecuencia: e.fTxt, nivel: e.nTxt, activo: e.activo }));
       if (entradas.length) {
         ctx.fillStyle = '#0b2447';
         ctx.fillRect(1, 1, w - 2, altoLista);
@@ -1226,7 +1229,7 @@
 
     temporizadorBarrido = setTimeout(() => {
       const est = global.FSH4Estado ? global.FSH4Estado.obtener() : null;
-      if (est && est.encendido !== false && est.modoBarrido !== 'Single' && est.modoTraza !== 'View') {
+      if (!barridoPausado && est && est.encendido !== false && est.modoBarrido !== 'Single' && est.modoTraza !== 'View') {
         semillaBarrido = (semillaBarrido + 1) % 100000;
         renderSpectrumDisplay();
         // Pitido en cada barrido que viola un limite (manual 5.2.8.2)
@@ -1285,6 +1288,11 @@
     },
     reiniciarTrazas: reiniciarTrazas,
     semillaActual: function () { return semillaBarrido; },
+    // Para las pruebas automaticas (tests/)
+    fijarSemilla: function (n) { semillaBarrido = Number(n) || 0; reiniciarTrazas(); },
+    pausarBarrido: function (pausa) { barridoPausado = pausa !== false; },
+    listaMarcadores: function () { return ultimaListaMarcadores.slice(); },
+    formatearFrecuenciaMarcador: formatearFrecuenciaMarcador,
     dibujarLineaTraza: dibujarLineaTraza,
     formatearFrecuenciaCorta: formatearFrecuenciaCorta,
     PUNTOS_TRAZA: PUNTOS_TRAZA

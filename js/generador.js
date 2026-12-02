@@ -654,6 +654,8 @@
     catalogo: () => CATALOGO.map((c) => ({ id: c.id, categoria: c.categoria, nombre: c.nombre })),
     seleccionar: (id) => { const ok = seleccionar(id); pintar(); return ok; },
     restaurar: (id) => { restaurar(id || S().idEscenario()); refrescarAnalizador(); pintar(); },
+    // Vuelve a crear todos los escenarios del catalogo desde cero (pruebas automaticas)
+    restaurarTodo: () => { registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar(); },
     aplicarSugerencia: (id) => { const c = entradaCatalogo(id || S().idEscenario()); return c ? aplicarSugerencia(c.sugerencia) : 'Sin sugerencia'; },
     escenario: () => S().escenario(),
     notificarCambio: cambio,

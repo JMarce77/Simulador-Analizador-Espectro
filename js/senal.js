@@ -83,7 +83,14 @@
   //        emisores llamados a y b: sigue su frecuencia, sube m*dPa + n*dPb dB y desaparece si
   //        cualquiera de los dos se apaga
   const relojInicio = (global.performance && global.performance.now) ? global.performance.now() : Date.now();
+  // Reloj sustituible (pruebas): fijarReloj(() => segundos) o fijarReloj(null) para volver al real
+  let relojFijo = null;
+  function fijarReloj(fn) {
+    relojFijo = typeof fn === 'function' ? fn : null;
+    version += 1;
+  }
   function tiempoS() {
+    if (relojFijo) return relojFijo();
     const ahora = (global.performance && global.performance.now) ? global.performance.now() : Date.now();
     return (ahora - relojInicio) / 1000;
   }
@@ -396,6 +403,7 @@
     escenarioEfectivo,
     notificarCambio,
     tiempoS,
+    fijarReloj,
     escenarios: () => escenarios,
     idEscenario: () => idActual,
     version: () => version,
