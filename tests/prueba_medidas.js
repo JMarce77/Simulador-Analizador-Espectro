@@ -104,8 +104,7 @@
       { estandar: 'LTE FDD', fcHz: 1.8425e9, anchoHz: 9e6, aclrDbc: -40 },
       // User Std: separacion de 1.3 x el ancho de canal, la misma que supone el modelo
       { estandar: 'Otro', activo: 'User Std', fcHz: 2.4e9, anchoHz: 5e6, aclrDbc: -38 }
-      // GSM y CDMA2000 no: con canales casi pegados (0 y 21 kHz de guarda), el faldon del RBW
-      // sobre el borde abrupto de la portadora del modelo ya pone mas de -40 dBc en el adyacente
+      // GSM y CDMA2000 en la prueba siguiente: con canales casi pegados manda el faldon
     ];
     casos.forEach((c) => {
       G().seleccionar('laboratorio-libre');
@@ -121,6 +120,50 @@
       const r = Med().resultado();
       cerca(r.adj[0].inf.dbc, c.aclrDbc, 1, c.estandar + ': Adj inferior');
       cerca(r.adj[0].sup.dbc, c.aclrDbc, 1, c.estandar + ': Adj superior');
+    });
+  });
+
+  prueba('GSM y CDMA2000: bordes suaves; con canales casi pegados el faldon de la modulacion fija el ACLR', () => {
+    const dbm = (mw) => 10 * Math.log10(mw);
+    const G0 = (z) => Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) - z * (1 - 0.5 * (1 + erfAprox(z / Math.SQRT2)));
+    function erfAprox(x) { const s = Math.sign(x), a = Math.abs(x), t = 1 / (1 + 0.3275911 * a); return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a)); }
+    const casos = [
+      // borde: desviacion del borde; s: separacion de canales; obw99: ancho ocupado del 99 % (aprox.)
+      { estandar: 'GSM', fcHz: 947.4e6, anchoHz: 0.2e6, borde: 20e3, s: 0.2e6, pasoHz: 125e3, aclrDbc: -32,
+        dentro: [[0, 0], [100e3, -3]], fuera: 200e3 },
+      { estandar: 'CDMA2000', fcHz: 870.03e6, anchoHz: 1.2288e6, borde: 30e3, s: 1.25e6, pasoHz: 628e3, aclrDbc: -45,
+        dentro: [[0, 0], [590e3, -1]], fuera: 740e3 }
+    ];
+    casos.forEach((c) => {
+      G().seleccionar('laboratorio-libre');
+      Object.assign(G().escenario().emisores[0], { nombre: c.estandar, tipo: 'banda', estandar: c.estandar, fcHz: c.fcHz, anchoHz: c.anchoHz, potenciaDbm: -10, aclrDbc: c.aclrDbc, armonicosDbc: [] });
+      G().notificarCambio();
+      const esc = S().escenario();
+      // La potencia se conserva y el 99 % cabe en el ancho ocupado
+      cerca(dbm(S().potenciaBanda(c.fcHz - 5e6, c.fcHz + 5e6, esc)), -10, 0.01, c.estandar + ': potencia total');
+      const frac = (m) => S().potenciaBanda(c.fcHz - m, c.fcHz + m, esc) / S().potenciaBanda(c.fcHz - 5e6, c.fcHz + 5e6, esc);
+      esperar(frac(c.pasoHz * 0.96) < 0.99 && frac(c.pasoHz * 1.04) > 0.99,
+        c.estandar + ': ancho ocupado del 99 % de unos ' + (2 * c.pasoHz / 1e3) + ' kHz (' + frac(c.pasoHz).toFixed(4) + ')');
+      // Forma: banda de paso y banda eliminada (densidad con RBW 1 kHz respecto al centro)
+      const dens = (df) => { const p = S().potenciaEnRbw(c.fcHz + df, 1e3, esc); return dbm(p.cw + p.ruidosa); };
+      const centro = dens(0);
+      c.dentro.forEach(([df, db]) => cerca(dens(df) - centro, db, 0.6, c.estandar + ' a ' + df / 1e3 + ' kHz'));
+      esperar(dens(c.fuera) - centro < -40, c.estandar + ': por debajo de -40 dB a ' + c.fuera / 1e3 + ' kHz: ' + (dens(c.fuera) - centro).toFixed(1));
+      // ACLR: el faldon de la modulacion en el canal adyacente ya pasa del aclrDbc configurado.
+      // La traza lo ve a traves del RBW: la gaussiana del filtro se suma en cuadratura a la del borde.
+      Est().actualizar({ estandarActivo: c.estandar, frecuenciaCentroGhz: c.fcHz / 1e9, referenciaDbm: -20 });
+      Med().activar('ACLR');
+      Est().actualizar({ frecuenciaCentroGhz: c.fcHz / 1e9 });
+      const sRbw = window.FSH4Util.parsearHz(E().rbw) / (2 * Math.sqrt(2 * Math.LN2));
+      const st = Math.sqrt(c.borde * c.borde + sRbw * sRbw);
+      const faldon = st * (G0((c.s - c.anchoHz) / st) - G0(c.s / st));
+      const enCanal = c.anchoHz - 2 * st * G0(0);
+      const esperado = 10 * Math.log10(faldon / enCanal);
+      esperar(esperado > c.aclrDbc, c.estandar + ': faldon (' + esperado.toFixed(1) + ') por encima del aclrDbc');
+      A.traza();
+      const r = Med().resultado();
+      cerca(r.adj[0].inf.dbc, esperado, 1, c.estandar + ': ACLR inferior');
+      cerca(r.adj[0].sup.dbc, esperado, 1, c.estandar + ': ACLR superior');
     });
   });
 

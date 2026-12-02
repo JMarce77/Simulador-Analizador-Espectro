@@ -30,6 +30,17 @@
   function phi(x) {
     return 0.5 * (1 + erf(x / Math.SQRT2));
   }
+  function densidadNormal(z) {
+    return Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+  }
+  // Integral de phi: int_-inf^z phi(t) dt
+  function integralPhi(z) {
+    return z * phi(z) + densidadNormal(z);
+  }
+  // Integral de la cola: int_z^inf phi(-t) dt
+  function integralCola(z) {
+    return densidadNormal(z) - z * phi(-z);
+  }
 
   const U = global.FSH4Util;   // formatos y conversiones comunes (js/utilidades.js)
   const dbmAMw = U.dbmAMw;
@@ -214,22 +225,43 @@
     const p = pTotal / w;
     const a = e.fcHz - w / 2;
     const b = e.fcHz + w / 2;
-    const segs = [{ a, b, p }];
+    // Borde suave (GSM, CDMA2000): el rectangulo se convoluciona con una gaussiana de
+    // desviacion `borde` Hz. Conserva la potencia; la mitad cae fuera de [a, b].
+    const borde = e.tipo === 'banda' ? bordeHz(e) : 0;
+    const segs = [{ a, b, p, borde }];
     if (e.tipo === 'banda' && typeof e.aclrDbc === 'number') {
       // Fuga a los canales adyacentes (regeneracion espectral del amplificador): dos escalones
       // pegados al borde del canal, de un ancho de canal cada uno; el segundo, 15 dB mas bajo.
       // aclrDbc es el ACLR que mediria el analizador: la potencia en el canal adyacente (mismo
       // ancho, a la separacion de canales del estandar) respecto a la del canal. Como ese canal
       // no empieza en el borde, el escalon se ajusta para que reciba justo esa potencia.
+      // Con borde suave, el faldon de la propia modulacion ya pone potencia en el canal
+      // adyacente: el escalon solo aporta lo que falta (nada, si el faldon ya pasa de aclrDbc).
       const k2 = Math.pow(10, -15 / 10);
       const s = Math.max(w, Math.min(2 * w, separacionCanalHz(e)));
       const enAdyacente = (2 * w - s) + k2 * (s - w);              // Hz de escalon 1 equivalentes
-      const p1 = p * Math.pow(10, e.aclrDbc / 10) * w / enAdyacente;
-      const p2 = p1 * k2;
-      segs.push({ a: b, b: b + w, p: p1 }, { a: a - w, b: a, p: p1 });
-      segs.push({ a: b + w, b: b + 2 * w, p: p2 }, { a: a - 2 * w, b: a - w, p: p2 });
+      const enCanal = borde > 0 ? w - 2 * borde * integralCola(0) : w;
+      const faldon = borde > 0 ? borde * (integralCola((s - w) / borde) - integralCola(s / borde)) : 0;
+      const p1 = p * Math.max(0, Math.pow(10, e.aclrDbc / 10) * enCanal - faldon) / enAdyacente;
+      if (p1 > 0) {
+        const p2 = p1 * k2;
+        segs.push({ a: b, b: b + w, p: p1, borde }, { a: a - w, b: a, p: p1, borde });
+        segs.push({ a: b + w, b: b + 2 * w, p: p2, borde }, { a: a - 2 * w, b: a - w, p: p2, borde });
+      }
     }
     return segs;
+  }
+
+  // Ancho de los bordes de la banda (desviacion de la gaussiana, Hz). Por defecto, abruptos.
+  //  - GSM (GMSK, BT = 0.3): 20 kHz deja el 0.5 % de la potencia mas alla de ±125 kHz
+  //    (ancho de banda ocupado del 99 %, unos 250 kHz).
+  //  - CDMA2000 (filtro de banda base de IS-95/IS-2000): 30 kHz da unos -1 dB a 590 kHz del
+  //    centro (fin de la banda de paso) y menos de -40 dB a 740 kHz (banda eliminada).
+  // Un emisor puede fijarlo con bordeHz.
+  const BORDE_ESTANDAR_HZ = { 'GSM': 20e3, 'CDMA2000': 30e3 };
+  function bordeHz(e) {
+    if (Number(e.bordeHz) >= 0 && e.bordeHz !== undefined && e.bordeHz !== null) return Number(e.bordeHz);
+    return BORDE_ESTANDAR_HZ[e.estandar] || 0;
   }
 
   // Separacion entre centros de canales adyacentes: la del estandar respecto al ancho ocupado
@@ -270,7 +302,10 @@
         if (em.fcHz >= lo && em.fcHz <= hi) tonos.push({ f: em.fcHz, mw: dbmAMw(em.potenciaDbm) });
         return;
       }
-      segmentosEmisor(em).forEach((s) => { if (s.b >= lo && s.a <= hi) segs.push(s); });
+      segmentosEmisor(em).forEach((s) => {
+        const m = 8 * (s.borde || 0);
+        if (s.b + m >= lo && s.a - m <= hi) segs.push(s);
+      });
     });
     const fase = [];
     if (esc.ruidoFase) {
@@ -314,8 +349,11 @@
     const k = sigma * Math.sqrt(2 * Math.PI);
     for (let i = 0; i < segs.length; i++) {
       const s = segs[i];
-      if (fHz < s.a - lim || fHz > s.b + lim) continue;
-      ruidosa += s.p * k * (phi((s.b - fHz) / sigma) - phi((s.a - fHz) / sigma));
+      // Borde suave: la gaussiana del borde y la del RBW se suman en cuadratura
+      const st = s.borde ? Math.sqrt(sigma * sigma + s.borde * s.borde) : sigma;
+      const limS = s.borde ? 8 * st : lim;
+      if (fHz < s.a - limS || fHz > s.b + limS) continue;
+      ruidosa += s.p * k * (phi((s.b - fHz) / st) - phi((s.a - fHz) / st));
     }
     // Ruido de fase (solo en el escenario medido): faldas alrededor de las portadoras fuertes.
     // Dentro del propio RBW manda la forma del filtro, asi que se cuenta a partir de 1 RBW.
@@ -342,6 +380,15 @@
         return;
       }
       segmentosEmisor(em).forEach((s) => {
+        if (s.borde) {
+          // Integral del rectangulo suavizado: p·[phi((f-a)/σ) - phi((f-b)/σ)] entre f1 y f2
+          const g = s.borde;
+          const I = (x) => integralPhi((x - s.a) / g) - integralPhi((x - s.b) / g);
+          const hi = Math.min(f2Hz, s.b + 10 * g);
+          const lo = Math.max(f1Hz, s.a - 10 * g);
+          if (hi > lo) total += s.p * g * (I(hi) - I(lo));
+          return;
+        }
         const a = Math.max(s.a, f1Hz);
         const b = Math.min(s.b, f2Hz);
         if (b > a) total += s.p * (b - a);

@@ -62,7 +62,11 @@ Cómo se usan las cifras:
 **Señales**
 - Las señales moduladas se modelan como bandas de densidad plana, con escalones de fuga a los canales adyacentes. No hay símbolos ni modulación real.
 - La fuga son dos escalones pegados al borde del canal, de un ancho de canal cada uno; el segundo está 15 dB más bajo. El `aclrDbc` de un emisor es el ACLR que mide el analizador: el escalón se ajusta para que el canal adyacente reciba justo esa potencia, a la separación de canales del estándar (WCDMA, 5 MHz para 3.84 MHz; LTE, 10 MHz para 9 MHz; 1.3 veces el ancho si no hay estándar).
-- Los bordes de las bandas son abruptos. Si apenas hay guarda entre canales (GSM, CDMA2000), el faldón del filtro RBW sobre ese borde ya pone más de −40 dBc en el canal adyacente; con un espectro real, filtrado, sería menos.
+- Los bordes de las bandas son abruptos, salvo en GSM y CDMA2000, donde se suavizan con una gaussiana (se puede fijar por emisor con `bordeHz`):
+  - GSM (GMSK, BT = 0.3): 20 kHz. El ancho ocupado del 99 % sale de unos 250 kHz, como el real.
+  - CDMA2000 (filtro de banda base de IS-95/IS-2000): 30 kHz. Queda a −1 dB a 590 kHz del centro y por debajo de −40 dB a 740 kHz, como pide el filtro. Ancho ocupado del 99 %: unos 1.26 MHz.
+  - La forma gaussiana es una aproximación: la caída lejana real de GSM es más lenta (la máscara admite −30 dB a 200 kHz) y la deja la fuga de `aclrDbc`.
+- En esos dos estándares los canales están casi pegados (0 y 21 kHz de guarda), así que el faldón de la propia modulación cae en el canal adyacente. El ACLR medido con canales del mismo ancho queda en unos −14 dBc (GSM) y −24 dBc (CDMA2000), aunque el emisor tenga un `aclrDbc` mejor: la fuga solo añade lo que falte hasta ese valor. Por eso, en GSM y CDMA2000 se miden las emisiones con la máscara (SEM) o en anchos pequeños a desplazamientos concretos, no con el ACLR de canal completo.
 - Las portadoras WCDMA y LTE del catálogo tienen un ACLR de −50 dBc, lo habitual en una estación base (el límite de 3GPP es −45 dBc).
 - Las métricas de DigMod (EVM, códigos) se calculan con fórmulas a partir de la relación señal/ruido e interferencia.
 
