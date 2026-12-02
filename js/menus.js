@@ -1048,7 +1048,14 @@
       cerrarSub(patch);
     },
     // Seleccion manual: el detector deja de depender del modo de traza
-    DETECTOR: (op) => cerrarSub({ detector: op, detectorAuto: false }),
+    // El SWT automatico no depende del detector (manual 5.2.4.1: el mas corto posible para el span
+    // y el RBW): con RMS la traza solo se estabiliza al subir el SWT a mano (manual 5.2.5.2).
+    DETECTOR: (op) => {
+      const e = global.FSH4Estado.obtener();
+      const aviso = op === 'RMS' && e.autoTiempoBarrido && !e.spanCero
+        ? 'RMS: increase SWT (SWEEP > Manual SWP Time) for a stable trace' : '';
+      cerrarSub({ detector: op, detectorAuto: false, estadoBarridoTexto: aviso });
+    },
     TRIGGER: (op) => {
       const limpio = String(op).replace(/^\[[ X]\]\s*/, '');
       if (limpio.indexOf('Trigger Delay') === 0) { abrirCampo('triggerDelayMs'); cerrarSub(); }

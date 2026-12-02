@@ -84,14 +84,14 @@
     const rms = con('RMS'), max = con('Max Peak'), min = con('Min Peak'), sam = con('Sample');
     cerca(rms.pot, esperado, 0.5, 'RMS da la potencia del ruido');
     entre(max.media - rms.media, 2, 5, 'Max Peak por encima de RMS (dB)');
-    entre(rms.media - min.media, 3, 8, 'Min Peak por debajo de RMS (dB)');
+    entre(rms.media - min.media, 3, 10, 'Min Peak por debajo de RMS (dB)');
     esperar(sam.desv > rms.desv, 'Sample fluctua mas que RMS: ' + sam.desv.toFixed(2) + ' / ' + rms.desv.toFixed(2));
     // Auto Peak: la traza es el maximo y la grafica guarda el minimo para dibujar el ancho
     con('Auto Peak');
     const crudo = S().barrido(E(), 895e6, 905e6, 631, 7);
     esperar(Array.isArray(crudo.minimos), 'Auto Peak devuelve los minimos');
     const ancho = crudo.reduce((a, v, i) => a + v - crudo.minimos[i], 0) / 631;
-    entre(ancho, 4, 12, 'ancho medio de la traza con Auto Peak (dB)');
+    entre(ancho, 4, 15, 'ancho medio de la traza con Auto Peak (dB)');
     // SWT 2 s: unas 300 muestras por pixel; RMS casi plano, Max y Min muy separados
     ajustar({ tiempoBarridoMs: 2000 });
     const rmsL = con('RMS'), maxL = con('Max Peak'), minL = con('Min Peak');
@@ -100,6 +100,32 @@
     esperar(rms.desv > 3 * rmsL.desv, 'RMS mas estable al subir el SWT');
     entre(maxL.media - rmsL.media, 7, 9, 'Max Peak: unos +8 dB con 300 muestras');
     esperar(rmsL.media - minL.media > 20, 'Min Peak suprime el ruido');
+  });
+
+  prueba('RMS con SWT automatico: aviso para subir el SWT; con 8 veces mas, traza fina y 3 dB bajo Auto Peak', () => {
+    const t = tono(900e6, -30);
+    t.apagado = true;
+    G().notificarCambio();
+    window.FSH4Medidas.activar('Spectrum');
+    Est().actualizar({ frecuenciaCentroGhz: 0.9, spanMhz: 10, rbwAuto: true, vbwAuto: true, autoTiempoBarrido: true, referenciaDbm: -60 });
+    window.FSH4Menus.refrescar();
+    const pp = (tr) => { const s = tr.slice().sort((a, b) => a - b); return s[Math.floor(0.98 * s.length)] - s[Math.floor(0.02 * s.length)]; };
+    const media = (tr) => tr.reduce((a, v) => a + v, 0) / tr.length;
+    const swtAuto = E().tiempoBarridoMs;
+    A.tecla('btn-trace'); A.sk(1); A.elegir('Auto Peak');
+    const pico = A.traza();
+    A.tecla('btn-trace'); A.sk(1); A.elegir('RMS');
+    esperar(/increase SWT/.test(E().estadoBarridoTexto), 'aviso: ' + E().estadoBarridoTexto);
+    igual(E().tiempoBarridoMs, swtAuto, 'el SWT automatico no depende del detector');
+    const corto = A.traza();
+    entre(media(pico) - media(corto), 2.5, 4, 'RMS unos 3 dB por debajo de Auto Peak');
+    // SWEEP > Manual SWP Time: 8 veces el automatico
+    A.tecla('btn-sweep'); A.sk(1); A.teclear(String(swtAuto * 8), 'MHz/dBm');
+    igual(E().autoTiempoBarrido, false, 'SWT manual');
+    cerca(E().tiempoBarridoMs, swtAuto * 8, 1e-6, 'SWT x8 (ms)');
+    const largo = A.traza();
+    esperar(pp(largo) < 4.5, 'RMS con SWT x8: ' + pp(largo).toFixed(1) + ' dB pico a pico (con el automatico, ' + pp(corto).toFixed(1) + ')');
+    esperar(pp(corto) > 1.8 * pp(largo), 'mas fina al subir el SWT');
   });
 
   prueba('Ruido de fase: -110 dBc/Hz a 100 kHz de un tono de 0 dBm', () => {

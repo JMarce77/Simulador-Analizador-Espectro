@@ -44,6 +44,8 @@
       estado.modo || 'SPECTRUM', fuente && fuente.clave ? fuente.clave(estado) : '',
       estado.frecuenciaCentroGhz, estado.spanMhz, estado.rbw, estado.vbw, estado.detector,
       estado.atenuacionDb, !!estado.preamp, estado.modoBarrido,
+      // El SWT cambia las muestras por pixel (detectores) y lo que se ve de las rafagas
+      estado.tiempoBarridoMs,
       global.FSH4Senal ? global.FSH4Senal.version() : 0
     ]);
   }
@@ -1289,7 +1291,9 @@
     }
     const estado = global.FSH4Estado ? global.FSH4Estado.obtener() : null;
     const swtMs = estado ? Number(estado.tiempoBarridoMs) || 300 : 300;
-    const esperaMs = Math.max(220, Math.min(700, swtMs));
+    // Un barrido nuevo cada SWT, como el equipo (con un minimo para no saturar el navegador).
+    // Tope de 3 s: el equipo dibuja los barridos largos poco a poco y aqui se dibujan enteros.
+    const esperaMs = Math.max(220, Math.min(3000, swtMs));
 
     temporizadorBarrido = setTimeout(() => {
       // finally: el siguiente barrido se programa aunque algo falle en este

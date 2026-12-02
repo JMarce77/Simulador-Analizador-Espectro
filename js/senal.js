@@ -623,9 +623,11 @@
     // hay unas SWT·RBW/631. Por eso RMS se estabiliza al subir el SWT y Max/Min Peak se separan.
     // Con VBW < RBW el filtro de video promedia antes: muestras de video de RBW/VBW
     // exponenciales, independientes cada ~1/VBW.
+    // Ancho de banda estadistico de un filtro gaussiano, (∫|H|²)²/∫|H|⁴ = 1.505·RBW: es el que
+    // fija cuantas muestras de potencia de ruido independientes caben en un tiempo dado.
     const tPixelS = swtS / Math.max(1, n);
     const mVideo = Math.max(1, rbw / vbw);
-    const nVideo = Math.max(1, tPixelS * Math.min(rbw, vbw)) / nSub;     // por submuestra
+    const nVideo = Math.max(1, tPixelS * 1.505 * Math.min(rbw, vbw)) / nSub;     // por submuestra
     const AUTO = detector === 'Auto Peak';
     const MAX = AUTO || detector === 'Max Peak' || detector === 'Quasi Peak';
     const MIN = detector === 'Min Peak';

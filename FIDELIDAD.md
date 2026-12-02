@@ -49,13 +49,15 @@ Cómo se usan las cifras:
 ## 3. Simplificaciones del modelo
 
 **Detector y promediado**
-- Cada píxel combina unas SWT·RBW/631 muestras de ruido independientes (el barrido pasa SWT/631 en cada píxel y el ruido de la FI cambia cada ~1/RBW). Con VBW < RBW, el filtro de vídeo promedia antes, en muestras de vídeo independientes cada ~1/VBW. Mínimo, 4 muestras por píxel.
+- Cada píxel combina unas 1.5·SWT·RBW/631 muestras de ruido independientes: el barrido pasa SWT/631 en cada píxel, y el ruido de la FI cambia a un ritmo que marca el ancho de banda estadístico del filtro gaussiano, 1.5 veces el RBW. Con VBW < RBW, el filtro de vídeo promedia antes, en muestras de vídeo independientes cada ~1/VBW. Mínimo, 4 muestras por píxel.
 - Los detectores se calculan con la estadística exacta de esas muestras, sin generarlas una a una:
   - RMS: potencia media; más estable cuanto más largo es el SWT (manual 5.2.5.2).
   - Max Peak y Min Peak: máximo y mínimo; se separan de RMS al crecer el número de muestras (unos +8 dB y −25 dB con 300).
   - Sample: una sola muestra.
   - Auto Peak: dibuja el máximo y el mínimo de cada píxel unidos en zigzag. Los marcadores leen el máximo.
 - No se simulan el detector Quasi Peak (se trata como Max Peak) ni la diferencia entre RMS y Average.
+- El SWT automático no depende del detector (manual 5.2.4.1: el más corto posible para el span y el RBW). Con RMS y el SWT en Auto, cada píxel recibe pocas muestras y la traza sigue casi igual de gruesa (unos 9 dB de pico a pico en el ruido); por eso, al elegir RMS con el SWT en Auto, el simulador avisa en pantalla de que hay que subirlo (manual 5.2.5.2). Con un SWT 8 veces mayor, queda por debajo de 4.5 dB.
+- La pantalla se refresca una vez por barrido (cada SWT, entre 220 ms y 3 s). El equipo dibuja los barridos largos poco a poco; aquí aparecen enteros al terminar.
 - El filtro de vídeo y el modo Average promedian en potencia lineal. El equipo real, en escala logarítmica, promedia en dB y lee el ruido unos 2.5 dB más bajo.
 - Para que la cifra de la hoja coincida con lo que se ve, el ruido del simulador está ajustado a la cifra **mostrada** de la hoja.
 
