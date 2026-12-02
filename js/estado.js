@@ -7,7 +7,6 @@
     ajustesModos: null,        // ajustes propios de cada modo (los crea modos.js)
     modoOperacion: 'Channel Power',
     estandarActivo: '3GPP WCDMA',
-    senalPresente: false,
     referenciaDbm: -15.0,
     refPosicion: 10,           // linea de la reticula con el nivel de referencia: 0 (abajo) a 10 (arriba) (manual 5.2.2.1)
     atenuacionDb: 5,
@@ -45,14 +44,8 @@
     cfStepMhz: null,
     cfStepModo: '0.1 x Span', // '0.1 x Span' | '=Center' | 'Manual' (manual 5.2.1.2)
     freqOffsetMhz: 0,
-    signalTrack: false,
     vistaFrecuencia: 'center', // 'center' (Center/Span) | 'startstop' (Start/Stop) (manual 5.2.1.4)
     menuActivo: 'Channel Power',
-    entradaActiva: {
-      etiqueta: 'Ch BW:',
-      valor: '3.84 MHz',
-      buffer: ''
-    },
     marcadores: null,
     marcadorActivoId: null,
     verListaMarcadores: true,  // View List (manual 5.2.6.2)
@@ -74,16 +67,11 @@
     ultimaTrazaCapturada: null,
     subdesplegable: null,
     estadoBarridoTexto: '',
-    submodoUsuario: null,
-    datasetsGuardados: [],
-    anguloRueda: 0
+    datasetsGuardados: []
   };
 
   function clonarEstadoInicial() {
-    return Object.assign({}, estadoInicial, {
-      entradaActiva: Object.assign({}, estadoInicial.entradaActiva),
-      datasetsGuardados: []
-    });
+    return Object.assign({}, estadoInicial, { datasetsGuardados: [] });
   }
 
   const estadoFSH4 = clonarEstadoInicial();

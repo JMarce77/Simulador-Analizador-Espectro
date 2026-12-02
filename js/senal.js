@@ -31,8 +31,9 @@
     return 0.5 * (1 + erf(x / Math.SQRT2));
   }
 
-  function dbmAMw(dbm) { return Math.pow(10, dbm / 10); }
-  function mwADbm(mw) { return 10 * Math.log10(Math.max(mw, 1e-30)); }
+  const U = global.FSH4Util;   // formatos y conversiones comunes (js/utilidades.js)
+  const dbmAMw = U.dbmAMw;
+  const mwADbm = U.mwADbm;
 
   // Generador pseudoaleatorio reproducible (LCG)
   function crearAleatorio(semilla) {
@@ -221,14 +222,7 @@
     return -141.8 + att - (estado.preamp ? 16 : 0);
   }
 
-  function parsearHz(texto, defecto) {
-    if (typeof texto === 'number') return texto;
-    const m = String(texto || '').trim().match(/^(-?\d+(?:\.\d+)?)\s*(ghz|mhz|khz|hz)?/i);
-    if (!m) return defecto;
-    const v = parseFloat(m[1]);
-    const u = (m[2] || 'hz').toLowerCase();
-    return u === 'ghz' ? v * 1e9 : u === 'mhz' ? v * 1e6 : u === 'khz' ? v * 1e3 : v;
-  }
+  const parsearHz = U.parsearHz;
 
   // Barrido de espectro: n puntos entre inicioHz y finHz (dBm por punto)
   // Simula filtro RBW, ruido, filtro de video (VBW) y detector.

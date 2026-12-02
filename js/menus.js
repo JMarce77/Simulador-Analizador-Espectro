@@ -1,6 +1,16 @@
 (function (global) {
   'use strict';
 
+  // Formatos y conversiones comunes (js/utilidades.js)
+  const U = global.FSH4Util;
+  const formatearFrecuenciaGhz = U.frecuenciaGhz;
+  const formatearFrecuenciaMhz = U.frecuenciaMhz;
+  const formatearTiempoBarrido = U.tiempoBarrido;
+  const formatearHz = U.anchoBanda;
+  const parsearHz = (texto) => U.parsearHz(String(texto || ''), 0);
+  const offsetUnidad = U.offsetNivelDb;
+  const conSignoDeTecla = U.teclaConSigno;
+
   // ---------- Menus de softkeys del modo Spectrum ----------
   // Cada menu es una lista de teclas identificadas por nombre (id):
   //   texto           rotulo de la softkey ('\n' = segunda linea)
@@ -26,10 +36,10 @@
 
   function cambiarEstandar(cfg) {
     // El estandar fija span, RBW, VBW, SWT y detector (manual 5.1.2.1): se desacoplan
-    global.FSH4Estado.actualizar(Object.assign({}, cfg, { senalPresente: true }));
+    global.FSH4Estado.actualizar(Object.assign({}, cfg));
   }
 
-  const marca = (v) => (v ? '[X]' : '[ ]');
+  const marca = U.marca;
 
   const definicionesMenus = {
     SPECTRUM: {
@@ -73,7 +83,6 @@
           global.FSH4Estado.actualizar({
             modoOperacion: 'Channel Power',
             estandarActivo: e.estandarActivo || '3GPP WCDMA',
-            senalPresente: true,
             mostrarLimitesCanal: true
           });
           return irAMenu('CH_POWER');
@@ -288,9 +297,9 @@
         tecla('pref3', 'User-Pref\n3', (e, idx) => cargarUserPref(idx)),
         tecla('pref4', 'User-Pref\n4', (e, idx) => cargarUserPref(idx)),
         // EMF (manual cap. 12): requiere la opcion R&S FSH-K105 y un Meas Set de InstrumentView
-        tecla('emf', 'EMF', () => global.FSH4Estado.actualizar({ submodoUsuario: 'EMF', estadoBarridoTexto: 'EMF: Option FSH-K105 required' })),
+        tecla('emf', 'EMF', () => global.FSH4Estado.actualizar({ estadoBarridoTexto: 'EMF: Option FSH-K105 required' })),
         // Wizard (manual 4.2.1): necesita un Meas Set creado con R&S InstrumentView
-        tecla('asistente', 'Wizard', () => global.FSH4Estado.actualizar({ submodoUsuario: 'Wizard', estadoBarridoTexto: 'Wizard: No Meas Set loaded' }))
+        tecla('asistente', 'Wizard', () => global.FSH4Estado.actualizar({ estadoBarridoTexto: 'Wizard: No Meas Set loaded' }))
       ]
     },
     MARKER: {
@@ -523,7 +532,6 @@
   // De inicio se dejan asignados datasets de ejemplo. null = sin dataset asignado.
   const comunDatasetUsuario = {
     modoOperacion: 'Channel Power',
-    senalPresente: true,
     rbw: '30 kHz',
     vbw: '300 kHz',
     detector: 'RMS',
@@ -543,18 +551,8 @@
   let candidatosUserPref = [];
 
 
-  // Unidades del eje vertical con conversion desde dBm.
-  // En 50 ohm: dBuV = dBm + 107, dBmV = dBm + 47. En 75 ohm se suma 10*log10(75/50) = 1.76 dB.
-  const opcionesUnidades = ['dBm', 'dBµV', 'dBmV'];
-  const offsetUnidadDb = { 'dBm': 0, 'dBµV': 107, 'dBmV': 47 };
-
-  function offsetUnidad(estado) {
-    const unidad = estado.unidadEje || 'dBm';
-    const base = offsetUnidadDb[unidad] || 0;
-    const extra75 = unidad !== 'dBm' && Number(estado.impedanciaOhm) === 75 ? 1.76 : 0;
-    // Ref Offset se suma al nivel mostrado (manual 5.2.2.4)
-    return base + extra75 + (Number(estado.refOffsetDb) || 0);
-  }
+  // Unidades del eje vertical (manual 5.2.2.3); la conversion desde dBm esta en FSH4Util.offsetNivelDb
+  const opcionesUnidades = Object.keys(U.OFFSET_UNIDAD_DB);
 
   // Nivel (dBm) de la linea superior de la reticula segun Ref Level y Ref Position (manual 5.2.2.1)
   function nivelSuperior(estado) {
@@ -851,24 +849,6 @@
     return mejor < 0 ? indiceActual : mejor;
   }
 
-  // ---------- Parseo / formato de frecuencias ----------
-  function parsearHz(texto) {
-    const m = String(texto || '').trim().match(/^(-?\d+(?:\.\d+)?)\s*(ghz|mhz|khz|hz)?/i);
-    if (!m) return 0;
-    const v = parseFloat(m[1]);
-    const u = (m[2] || 'hz').toLowerCase();
-    if (u === 'ghz') return v * 1e9;
-    if (u === 'mhz') return v * 1e6;
-    if (u === 'khz') return v * 1e3;
-    return v;
-  }
-
-  function formatearHz(hz) {
-    if (hz >= 1e6) return `${Number((hz / 1e6).toFixed(3))} MHz`;
-    if (hz >= 1e3) return `${Number((hz / 1e3).toFixed(3))} kHz`;
-    return `${Math.round(hz)} Hz`;
-  }
-
   // ---------- Acoplamientos automaticos (manual 5.2.3 y 5.2.4.1) ----------
   // Supuesto de diseño: el manual no da la razon span/RBW exacta; se usa ~100 puntos de RBW por span.
   function calcularRbwAutoHz(spanMhz) {
@@ -922,7 +902,6 @@
     if (!Number(estado.tiempoBarridoMs)) estado.tiempoBarridoMs = 300;
     if (!estado.modoOperacion) estado.modoOperacion = 'Channel Power';
     if (typeof estado.estandarActivo !== 'string') estado.estandarActivo = '3GPP WCDMA';
-    if (typeof estado.senalPresente !== 'boolean') estado.senalPresente = true;
     if (!estado.rbw) estado.rbw = '30 kHz';
     if (!estado.vbw) estado.vbw = '300 kHz';
     if (typeof estado.atenuacionDb !== 'number') estado.atenuacionDb = 5;
@@ -1188,75 +1167,13 @@
     return Array.from(document.querySelectorAll('.f-keys-row .btn-fkey'));
   }
 
-  function limpiarCeros(num, decimales) {
-    return String(Number(num.toFixed(decimales)));
-  }
-
-  function formatearFrecuenciaGhz(valorGhz) {
-    const hz = Math.abs(valorGhz) * 1e9;
-    if (hz >= 1e9) return `${limpiarCeros(valorGhz, 6)} GHz`;
-    if (hz >= 1e6) return `${limpiarCeros(valorGhz * 1e3, 6)} MHz`;
-    if (hz >= 1e3) return `${limpiarCeros(valorGhz * 1e6, 3)} kHz`;
-    return `${Math.round(valorGhz * 1e9)} Hz`;
-  }
-
-  function formatearFrecuenciaMhz(valorMhz) {
-    const hz = Math.abs(valorMhz) * 1e6;
-    if (hz >= 1e9) return `${limpiarCeros(valorMhz / 1e3, 6)} GHz`;
-    if (hz >= 1e6) return `${limpiarCeros(valorMhz, 6)} MHz`;
-    if (hz >= 1e3) return `${limpiarCeros(valorMhz * 1e3, 3)} kHz`;
-    return `${Math.round(valorMhz * 1e6)} Hz`;
-  }
-
-  function formatearTiempoBarrido(ms) {
-    const val = Math.max(0.2, Number(ms) || 20);
-    if (val >= 1000) return `${limpiarCeros(val / 1000, 3)} s`;
-    return `${limpiarCeros(val, 1)} ms`;
-  }
-
   // Centro mostrado = centro + Freq Offset (manual 5.2.1.3)
   function centroMostradoGhz(estado) {
     return Number(estado.frecuenciaCentroGhz) + (Number(estado.freqOffsetMhz) || 0) / 1000;
   }
 
-  // ---------- Conversion de lo tecleado segun la tecla de unidad ----------
-  // Teclas: 'GHz/-dBm', 'MHz/dBm', 'kHz', 'Hz' y ENTER (o sin unidad).
-  function teclaAGhz(num, unidad) {
-    const u = (unidad || 'HZ').toUpperCase();
-    if (u.includes('GHZ')) return num;
-    if (u.includes('MHZ')) return num / 1000;
-    if (u.includes('KHZ')) return num / 1e6;
-    return num / 1e9;
-  }
-
-  function teclaAMhz(num, unidad) {
-    const u = (unidad || 'HZ').toUpperCase();
-    if (u.includes('GHZ')) return num * 1000;
-    if (u.includes('MHZ')) return num;
-    if (u.includes('KHZ')) return num / 1000;
-    return num / 1e6;
-  }
-
-  // Las teclas de unidad sirven tambien para tiempo (leyendas del panel):
-  // GHz = s, MHz = ms, kHz = us, Hz = ns. ENTER usa la unidad mas pequeña (manual 3.2.2).
-  function teclaAMs(num, unidad) {
-    const u = (unidad || 'HZ').toUpperCase();
-    if (u.includes('GHZ')) return num * 1000;
-    if (u.includes('MHZ')) return num;
-    if (u.includes('KHZ')) return num / 1000;
-    if (u === 'HZ') return num / 1e6;
-    if (u.includes('S') && !u.includes('MS')) return num * 1000;
-    if (u.includes('US')) return num / 1000;
-    return num;
-  }
-
-  const conversiones = { GHz: teclaAGhz, MHz: teclaAMhz, ms: teclaAMs };
-
-  // La tecla 'GHz/-dBm' hace negativo un nivel tecleado
-  function conSignoDeTecla(raw, unidad) {
-    return String(unidad || '').includes('-dBm') ? -Math.abs(raw) : raw;
-  }
-
+  // Conversion de lo tecleado segun la tecla de unidad (manual 3.2.2)
+  const conversiones = { GHz: U.teclaAGhz, MHz: U.teclaAMhz, ms: U.teclaAMs };
   // ---------- Campos numericos del modo Spectrum ----------
   // Cada campo define:
   //   etiqueta            texto del campo de entrada (o funcion del estado)
@@ -1637,7 +1554,6 @@
     }
 
     const entrada = formatearEntrada(parametroSeleccionado, estado);
-    estado.entradaActiva = Object.assign({}, estado.entradaActiva, entrada, { buffer: bufferEntrada });
 
     const M = modos();
     const topLeftSpan = document.querySelector('.lcd-topbar > div > span:first-child');
@@ -1879,7 +1795,6 @@
       potenciaDbm: Number(estado.potenciaDbm),
       modoOperacion: estado.modoOperacion,
       estandarActivo: estado.estandarActivo,
-      senalPresente: estado.senalPresente !== false,
       rbw: estado.rbw,
       vbw: estado.vbw,
       rbwAuto: !!estado.rbwAuto,
@@ -1941,7 +1856,6 @@
       ajustesModos: ds.ajustesModos ? JSON.parse(JSON.stringify(ds.ajustesModos)) : undefined,
       modoOperacion: ds.modoOperacion,
       estandarActivo: typeof ds.estandarActivo === 'string' ? ds.estandarActivo : '',
-      senalPresente: typeof ds.senalPresente === 'boolean' ? ds.senalPresente : true,
       rbw: ds.rbw || '30 kHz',
       vbw: ds.vbw || '300 kHz',
       rbwAuto: !!ds.rbwAuto,
@@ -2048,7 +1962,6 @@
         modo: 'SPECTRUM',
         modoOperacion: 'Spectrum',
         estandarActivo: '',
-        senalPresente: false,
         referenciaDbm: -20.0,
         refOffsetDb: 0,
         unidadEje: 'dBm',

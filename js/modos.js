@@ -93,7 +93,8 @@
     DIGMOD: { estandar: '3GPP WCDMA BTS', resultado: 'Result Summary', evmDb: false, errPpm: false, antena: 'SISO', potenciaRel: false }
   };
 
-  function clon(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  const U = global.FSH4Util;   // formatos y conversiones comunes (js/utilidades.js)
+  const clon = U.clonar;
 
   function ajustes(estado) {
     if (!estado.ajustesModos || typeof estado.ajustesModos !== 'object') estado.ajustesModos = {};
@@ -174,10 +175,10 @@
   }
 
   // ---------- Utilidades ----------
-  function acotar(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  const acotar = U.acotar;
   function log10(x) { return Math.log(x) / Math.LN10; }
   function dbDeLin(x) { return 20 * log10(Math.max(x, 1e-9)); }
-  function marca(v) { return v ? '[X]' : '[ ]'; }
+  const marca = U.marca;
   function gauss(rnd) {
     const u = Math.max(rnd(), 1e-12);
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd());
@@ -185,19 +186,8 @@
   function semilla() { return G() && typeof G().semillaActual === 'function' ? G().semillaActual() : 0; }
   function aleatorio(extra) { return S().crearAleatorio(((semilla() * 7919) ^ (extra || 0)) >>> 0); }
 
-  function rangoHz(estado) {
-    const span = Math.max(10, (Number(estado.spanMhz) || 10) * 1e6);
-    const c = (Number(estado.frecuenciaCentroGhz) || 2.1) * 1e9;
-    return { inicio: Math.max(1e5, c - span / 2), fin: Math.min(3.6e9, c + span / 2), centro: c, span: span };
-  }
-
-  function fmtFreqHz(hz) {
-    const a = Math.abs(hz);
-    if (a >= 1e9) return `${Number((hz / 1e9).toFixed(6))} GHz`;
-    if (a >= 1e6) return `${Number((hz / 1e6).toFixed(4))} MHz`;
-    if (a >= 1e3) return `${Number((hz / 1e3).toFixed(3))} kHz`;
-    return `${Number(hz.toFixed(1))} Hz`;
-  }
+  const rangoHz = U.rangoFisicoHz;
+  const fmtFreqHz = U.frecuenciaHz;
 
   function fmtVatios(mw) {
     const w = mw / 1000;
@@ -208,25 +198,10 @@
     return { valor: '0', unidad: 'W' };
   }
 
-  // Conversion de las teclas de unidad
-  function aMhz(raw, unidad) {
-    const u = String(unidad || '').toUpperCase();
-    if (u.includes('GHZ')) return raw * 1000;
-    if (u.includes('KHZ')) return raw / 1000;
-    if (u === 'HZ') return raw / 1e6;
-    return raw;
-  }
-  function aDb(raw, unidad) {
-    return String(unidad || '').toUpperCase().includes('-DBM') ? -Math.abs(raw) : raw;
-  }
-  function aMs(raw, unidad) {
-    // GHz = s, MHz = ms, kHz = µs, Hz = ns (leyendas del teclado, manual 3.2.2)
-    const u = String(unidad || '').toUpperCase();
-    if (u.includes('GHZ')) return raw * 1000;
-    if (u.includes('KHZ')) return raw / 1000;
-    if (u === 'HZ') return raw / 1e6;
-    return raw;
-  }
+  // Conversion de las teclas de unidad (manual 3.2.2): ENTER toma la unidad mas pequeña (Hz, ns)
+  const aMhz = U.teclaAMhz;
+  const aDb = U.teclaConSigno;
+  const aMs = U.teclaAMs;
 
   // Parametro numerico generico para la linea de entrada
   function parametro(def) {

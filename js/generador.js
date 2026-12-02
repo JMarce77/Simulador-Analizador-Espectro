@@ -385,10 +385,7 @@
     return e;
   }
 
-  function fmtMhz(hz) {
-    const v = hz / MHZ;
-    return `${Number(v.toFixed(v >= 1000 ? 2 : 3))} MHz`;
-  }
+  const fmtMhz = global.FSH4Util.frecuenciaEnMhz;
 
   function construirPanel() {
     if (panel || !global.document || !document.body) return;

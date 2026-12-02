@@ -1,44 +1,13 @@
 (function (global) {
   'use strict';
 
-  function formatearFrecuenciaCorta(valorGhz) {
-    const hz = Math.abs(Number(valorGhz) || 0) * 1e9;
-    if (hz >= 1e9) return `${Number((hz / 1e9).toFixed(4))} GHz`;
-    if (hz >= 1e6) return `${Number((hz / 1e6).toFixed(3))} MHz`;
-    if (hz >= 1e3) return `${Number((hz / 1e3).toFixed(2))} kHz`;
-    return `${Math.round(hz)} Hz`;
-  }
-
-  // Frecuencia en la lista de marcadores con la resolucion del equipo (manual 5.2.6.1):
-  // 4.6970254 GHz, 106.4286 MHz, -189.3214 MHz: siempre 100 Hz de resolucion
-  function formatearFrecuenciaMarcador(valorGhz) {
-    const hz = (Number(valorGhz) || 0) * 1e9;
-    const a = Math.abs(hz);
-    if (a >= 1e9) return `${(hz / 1e9).toFixed(7)} GHz`;
-    if (a >= 1e6) return `${(hz / 1e6).toFixed(4)} MHz`;
-    if (a >= 1e3) return `${(hz / 1e3).toFixed(1)} kHz`;
-    return `${hz.toFixed(0)} Hz`;
-  }
-
-  function formatearDeltaFrecuencia(deltaMhz) {
-    const hz = Math.abs(Number(deltaMhz) || 0) * 1e6;
-    const signo = deltaMhz < 0 ? '-' : '+';
-    if (hz >= 1e9) return `${signo}${Number((hz / 1e9).toFixed(4))} GHz`;
-    if (hz >= 1e6) return `${signo}${Number((hz / 1e6).toFixed(3))} MHz`;
-    if (hz >= 1e3) return `${signo}${Number((hz / 1e3).toFixed(2))} kHz`;
-    return `${signo}${Math.round(hz)} Hz`;
-  }
-
-  // Offset de la unidad del eje respecto a dBm (50 ohm) + Ref Offset (manual 5.2.2.3 y 5.2.2.4)
-  const OFFSET_UNIDAD_DB = { 'dBm': 0, 'dBµV': 107, 'dBmV': 47 };
-
-  function offsetVisualDb(estado) {
-    const unidad = estado.unidadEje || 'dBm';
-    // En 75 ohm los niveles en tension suben 10*log10(75/50) = 1.76 dB (manual 5.2.2.7)
-    const extra75 = unidad !== 'dBm' && Number(estado.impedanciaOhm) === 75 ? 1.76 : 0;
-    return (OFFSET_UNIDAD_DB[unidad] || 0) + extra75 + (Number(estado.refOffsetDb) || 0);
-  }
-
+  // Formatos y conversiones comunes (js/utilidades.js)
+  const U = global.FSH4Util;
+  const formatearFrecuenciaCorta = U.frecuenciaCorta;
+  const formatearFrecuenciaMarcador = U.frecuenciaMarcador;
+  const formatearDeltaFrecuencia = U.deltaFrecuencia;
+  // Offset de la unidad del eje respecto a dBm + Ref Offset (manual 5.2.2.3 y 5.2.2.4)
+  const offsetVisualDb = U.offsetNivelDb;
   let semillaBarrido = 0;
   let temporizadorBarrido = null;
   let barridoPausado = false;   // las pruebas detienen el barrido continuo para ser reproducibles
@@ -56,14 +25,7 @@
       : null;
   }
 
-  function rangoFisicoHz(estado) {
-    const spanHz = Math.max(10, (Number(estado.spanMhz) || 10) * 1e6);
-    const centroHz = (Number(estado.frecuenciaCentroGhz) || 2.1) * 1e9;
-    return {
-      inicio: Math.max(1e5, centroHz - spanHz / 2),
-      fin: Math.min(3.6e9, centroHz + spanHz / 2)
-    };
-  }
+  const rangoFisicoHz = U.rangoFisicoHz;
 
   function barridoNuevo(estado, semilla) {
     const fuente = fuenteModo(estado);
@@ -81,7 +43,7 @@
     return JSON.stringify([
       estado.modo || 'SPECTRUM', fuente && fuente.clave ? fuente.clave(estado) : '',
       estado.frecuenciaCentroGhz, estado.spanMhz, estado.rbw, estado.vbw, estado.detector,
-      estado.atenuacionDb, !!estado.preamp, estado.senalPresente !== false, estado.modoBarrido,
+      estado.atenuacionDb, !!estado.preamp, estado.modoBarrido,
       global.FSH4Senal ? global.FSH4Senal.version() : 0
     ]);
   }
@@ -167,13 +129,13 @@
     return cache.crudo ? cache.crudo.slice() : null;
   }
 
+  // Texto con unidad -> MHz (sin unidad se toma MHz). Un numero se devuelve tal cual.
   function parsearFrecuenciaMhz(texto, defectoMhz) {
     if (typeof texto === 'number' && !Number.isNaN(texto)) return texto;
-    const str = String(texto || '').trim();
-    const match = str.match(/^(-?\d+(?:\.\d+)?)\s*(ghz|mhz|khz|hz)?/i);
-    if (!match) return defectoMhz;
-    const val = parseFloat(match[1]);
-    const unidad = (match[2] || 'mhz').toLowerCase();
+    const f = U.leerFrecuencia(texto);
+    if (!f) return defectoMhz;
+    const val = f.v;
+    const unidad = f.u || 'mhz';
     if (unidad === 'ghz') return val * 1000;
     if (unidad === 'khz') return val / 1000;
     if (unidad === 'hz') return val / 1e6;
