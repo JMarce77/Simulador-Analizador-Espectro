@@ -15,6 +15,15 @@
     igual(f(0.00000025), '250 Hz', 'Hz');
   });
 
+  prueba('Manual SWP Time: lo tecleado sustituye al valor actual', () => {
+    igual(E().tiempoBarridoMs, 300, 'valor inicial');
+    A.tecla('btn-sweep');
+    A.sk(1);                                       // Manual SWP Time
+    A.teclear('50', 'MHz/dBm');                    // MHz = ms
+    igual(E().tiempoBarridoMs, 50, 'tiempo tras teclear 50 ms');
+    esperar(!E().autoTiempoBarrido, 'queda en manual');
+  });
+
   prueba('Barrido reproducible con la misma semilla', () => {
     Gr().fijarSemilla(7);
     const t1 = A.traza().slice();

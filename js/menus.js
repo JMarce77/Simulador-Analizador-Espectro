@@ -219,10 +219,11 @@
           campoAbierto = false;
           global.FSH4Estado.actualizar({ autoTiempoBarrido: true });
         }),
-        tecla('swtManual', 'Manual\nSWP Time', (e) => {
+        tecla('swtManual', 'Manual\nSWP Time', () => {
+          // El campo muestra el valor actual; lo que se teclee lo sustituye (manual 3.2.2)
           campoAbierto = true;
           global.FSH4Estado.actualizar({ autoTiempoBarrido: false });
-          if (!bufferEntrada.length) ponerBuffer(String(Number(e.tiempoBarridoMs) || 20));
+          limpiarBuffer();
         }),
         tecla('continuo', 'Cont\nSweep', () => global.FSH4Estado.actualizar({ modoBarrido: 'Continuous', estadoBarridoTexto: '' })),
         tecla('unico', 'Single\nSweep', () => global.FSH4Estado.actualizar({ modoBarrido: 'Single', estadoBarridoTexto: 'Single Sweep (Hold)' })),
