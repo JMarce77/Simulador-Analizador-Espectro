@@ -2,11 +2,12 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1          (resultado en la consola)
 #   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Abrir   (ademas abre la pagina en el navegador)
+#   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Perfil  (mide tiempos con tests\perfil.js)
 #
 # Monta una copia de carcasa_fsh4.html con los scripts de tests\ al final, la carga
 # en Edge headless y lee el bloque <pre id="resultado">. Codigo de salida 0 si no hay
 # fallos (los fallos conocidos marcados como pendientes no cuentan) y 1 en otro caso.
-param([switch]$Abrir)
+param([switch]$Abrir, [switch]$Perfil)
 
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
@@ -23,7 +24,11 @@ $base = '<base href="' + $urlRaiz + '">'
 
 # Orden: marco, ayudas y despues cada fichero prueba_*.js
 $scripts = @('tests/pruebas.js', 'tests/ayudas.js')
-Get-ChildItem -Path $dirTests -Filter 'prueba_*.js' | Sort-Object Name | ForEach-Object { $scripts += 'tests/' + $_.Name }
+if ($Perfil) {
+  $scripts = @('tests/ayudas.js', 'tests/perfil.js')
+} else {
+  Get-ChildItem -Path $dirTests -Filter 'prueba_*.js' | Sort-Object Name | ForEach-Object { $scripts += 'tests/' + $_.Name }
+}
 $etiquetas = ($scripts | ForEach-Object { '<script src="' + $_ + '"></script>' }) -join "`n"
 
 if ($html.IndexOf('<head>') -lt 0 -or $html.IndexOf('</body>') -lt 0) { throw 'carcasa_fsh4.html sin <head> o </body>' }
@@ -40,10 +45,10 @@ if (-not $edge) { throw 'No se encuentra Microsoft Edge (msedge.exe)' }
 $url = 'file:///' + ($pagina -replace '\\', '/')
 $salida = Join-Path $trabajo 'dom.html'
 $errores = Join-Path $trabajo 'consola.txt'
-$perfil = Join-Path $trabajo 'perfil'
+$dirPerfilEdge = Join-Path $trabajo 'perfil'
 $argumentos = @(
   '--headless=new', '--disable-gpu', '--no-first-run', '--allow-file-access-from-files',
-  "--user-data-dir=`"$perfil`"", '--enable-logging=stderr', '--v=0',
+  "--user-data-dir=`"$dirPerfilEdge`"", '--enable-logging=stderr', '--v=0',
   '--virtual-time-budget=8000', '--dump-dom', "`"$url`""
 )
 Start-Process -FilePath $edge -ArgumentList $argumentos -RedirectStandardOutput $salida -RedirectStandardError $errores -Wait -WindowStyle Hidden
@@ -70,6 +75,7 @@ foreach ($linea in $texto -split "`n") {
 
 if ($Abrir) { Start-Process $url }
 
+if ($Perfil) { exit 0 }
 $r = [regex]::Match($texto, 'RESUMEN total=(\d+) ok=(\d+) fallos=(\d+) pendientes=(\d+)')
 if (-not $r.Success -or [int]$r.Groups[3].Value -gt 0 -or $noCapturados) { exit 1 }
 exit 0

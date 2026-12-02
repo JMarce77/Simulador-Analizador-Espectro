@@ -722,15 +722,21 @@
   // ===================================================================================
   // Analizador de interferencias (IA): espectrograma
   // ===================================================================================
-  function colorNivel(t) {
-    // Escala: azul oscuro - azul - cian - verde - amarillo - rojo
-    const pal = [[2, 6, 40], [20, 40, 170], [0, 170, 220], [40, 200, 80], [250, 220, 40], [230, 40, 30]];
+  // Escala: azul oscuro - azul - cian - verde - amarillo - rojo
+  const PALETA_ESPECTROGRAMA = [[2, 6, 40], [20, 40, 170], [0, 170, 220], [40, 200, 80], [250, 220, 40], [230, 40, 30]];
+  function rgbNivel(t) {
+    const pal = PALETA_ESPECTROGRAMA;
     const x = acotar(t, 0, 1) * (pal.length - 1);
     const i = Math.min(pal.length - 2, Math.floor(x));
     const k = x - i;
-    const c = pal[i].map((v, j) => Math.round(v + (pal[i + 1][j] - v) * k));
-    return `rgb(${c[0]},${c[1]},${c[2]})`;
+    return pal[i].map((v, j) => Math.round(v + (pal[i + 1][j] - v) * k));
   }
+  // Tabla de 256 colores (RGB seguidos) para pintar el espectrograma pixel a pixel
+  const LUT_ESPECTROGRAMA = (function () {
+    const lut = new Uint8ClampedArray(256 * 3);
+    for (let i = 0; i < 256; i++) lut.set(rgbNivel(i / 255), i * 3);
+    return lut;
+  })();
 
   // Espectrograma (manual 5.1.11 y cap. 7): arriba la traza y debajo una linea de color por
   // barrido, la mas reciente arriba. Cada pantalla que lo usa crea el suyo con su historial:
@@ -742,12 +748,41 @@
     let historial = [];
     let ultimaSemilla = -1;
     let ultimaClave = '';
+    // Imagen del historial (un pixel por punto de traza y por barrido) en un canvas aparte;
+    // se rehace solo si cambia el historial o la escala de colores
+    let versionHistorial = 0;
+    let lienzo = null;
+    let claveImagen = '';
     const claveDe = (e) => JSON.stringify([e.frecuenciaCentroGhz, e.spanMhz, e.rbw, e.vbw, e.detector, S().idEscenario()]);
-    function limpiar() { historial = []; ultimaSemilla = -1; }
+    function limpiar() { historial = []; ultimaSemilla = -1; versionHistorial++; }
+    function imagenHistorial(filas, inferior, rango) {
+      const cols = historial.length ? historial[0].length : 1;
+      const clave = `${versionHistorial}|${filas}|${cols}|${inferior}|${rango}`;
+      if (lienzo && clave === claveImagen) return lienzo;
+      if (!lienzo) lienzo = document.createElement('canvas');
+      if (lienzo.width !== cols || lienzo.height !== filas) { lienzo.width = cols; lienzo.height = filas; }
+      const cx = lienzo.getContext('2d');
+      const img = cx.createImageData(cols, filas);
+      const px = img.data;
+      const escala = 255 / rango;
+      for (let r = 0; r < filas; r++) {
+        const fila = historial[r];
+        let o = r * cols * 4;
+        for (let c = 0; c < cols; c++, o += 4) {
+          let k = Math.round(((fila[c] !== undefined ? fila[c] : -Infinity) - inferior) * escala);
+          k = k < 0 ? 0 : (k > 255 ? 255 : (k === k ? k : 0));
+          const l = k * 3;
+          px[o] = LUT_ESPECTROGRAMA[l]; px[o + 1] = LUT_ESPECTROGRAMA[l + 1]; px[o + 2] = LUT_ESPECTROGRAMA[l + 2]; px[o + 3] = 255;
+        }
+      }
+      cx.putImageData(img, 0, 0);
+      claveImagen = clave;
+      return lienzo;
+    }
     function dibujar(ctx, g, estado) {
       const traza = G().capturarTrazaActual();
       const clave = claveDe(estado);
-      if (clave !== ultimaClave) { ultimaClave = clave; historial = []; }
+      if (clave !== ultimaClave) { ultimaClave = clave; historial = []; versionHistorial++; }
       const sem = semilla();
       const enHold = typeof o.hold === 'function' && o.hold(estado);
       if (sem !== ultimaSemilla) {
@@ -755,6 +790,7 @@
         if (!enHold) {
           historial.unshift(traza.slice());
           if (historial.length > 200) historial.length = 200;
+          versionHistorial++;
         }
       }
       const ref = Number(estado.referenciaDbm) || -20;
@@ -766,18 +802,12 @@
       const altoW = g.plotH - altoEsp - 4;
       const filaH = 1.6;
       const filas = Math.min(historial.length, Math.floor(altoW / filaH));
-      const cols = 210;
-      const colW = g.plotW / cols;
-      for (let r = 0; r < filas; r++) {
-        const fila = historial[r];
-        for (let c = 0; c < cols; c++) {
-          const a = Math.floor((c / cols) * fila.length);
-          const b = Math.floor(((c + 1) / cols) * fila.length);
-          let m = -Infinity;
-          for (let i = a; i < Math.max(a + 1, b); i++) if (fila[i] > m) m = fila[i];
-          ctx.fillStyle = colorNivel((m - (sup - rango)) / rango);
-          ctx.fillRect(g.padLeft + c * colW, y0 + r * filaH, colW + 0.4, filaH + 0.3);
-        }
+      if (filas > 0) {
+        const imagen = imagenHistorial(filas, sup - rango, rango);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(imagen, g.padLeft, y0, g.plotW, filas * filaH);
+        ctx.restore();
       }
       ctx.strokeStyle = '#607594';
       ctx.strokeRect(Math.round(g.padLeft) + 0.5, Math.round(y0) + 0.5, Math.round(g.plotW), Math.round(altoW));

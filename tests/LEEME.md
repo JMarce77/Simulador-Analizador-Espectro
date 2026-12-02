@@ -17,4 +17,27 @@ scripts de esta carpeta y la ejecuta sin ventana. Sale con código 0 si no hay f
 `pendiente(...)` marca un fallo conocido: se informa pero no hace fallar la batería.
 Cuando se corrige, la batería avisa ("ya funciona") para convertirlo en `prueba(...)`.
 
+## Perfil de rendimiento
+
+```
+powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Perfil          # tiempos en la consola
+powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Perfil -Abrir   # y en el navegador con ventana
+```
+
+Carga `perfil.js` en lugar de las pruebas. Con la sugerencia de cada escenario del catálogo aplicada, mide:
+- la mediana y el máximo de 15 fotogramas completos (barrido nuevo y dibujo);
+- el barrido solo, en el modo Spectrum;
+- los espectrogramas llenos, Zero Span con ráfagas y el Full Span del emplazamiento multibanda.
+
+Referencia en Edge sin ventana (paso 10 del plan):
+
+| Caso | Antes | Ahora |
+|---|---|---|
+| Barrido del emplazamiento multibanda | 17 ms | 1 ms |
+| Full Span | 27 ms | 1.5 ms |
+| Espectrograma lleno del Interference Analyzer | 11 ms (picos de 125 ms) | 1 ms |
+| Spectrum > Spectrogram | 6 ms | 0.7 ms |
+
+## Sesión guardada
+
 La pagina de pruebas define `window.FSH4_PRUEBAS = true`: asi el simulador no recupera la sesion guardada en el navegador ni guarda nada (`js/persistencia.js`). Las pruebas de persistencia usan un almacen en memoria (`FSH4Persistencia.usarAlmacen`).

@@ -193,41 +193,89 @@
     return segs;
   }
 
-  // Potencia (mW) que capta un filtro RBW gaussiano centrado en fHz.
-  // Devuelve por separado la de tonos (determinista) y la de señales tipo ruido.
-  function potenciaEnRbw(fHz, rbwHz, esc) {
-    const e = esc || escenarioEfectivo();
+  // Aporte (mW) del ruido de fase de una portadora a un RBW situado a d Hz de su borde.
+  // Las señales anchas de densidad plana usan la convolucion del canal con L(f).
+  function aporteRuidoFase(p, d, bn) {
+    if (!p.medio) return p.mw * ruidoFaseLineal(d) * bn;
+    const ancho = 2 * p.medio;
+    return (p.mw / ancho) * bn * (ruidoFaseAcumulado(d) - ruidoFaseAcumulado(d + ancho));
+  }
+
+  // Escenario preparado para evaluar muchos puntos con el mismo RBW (un barrido):
+  //  - tonos y segmentos de densidad calculados una sola vez,
+  //  - descartado lo que no puede llegar a la ventana [inicioHz, finHz] (mas 8 sigma del filtro),
+  //  - ruido de fase solo de las portadoras que asoman por encima de sueloMw - 30 dB en la
+  //    ventana, cada una con la distancia a partir de la cual ya no se nota (dMax).
+  // Con sueloMw = 0 no se descarta ruido de fase (resultado exacto en cualquier punto).
+  function compilar(esc, rbwHz, inicioHz, finHz, sueloMw) {
     const sigma = rbwHz / (2 * Math.sqrt(2 * Math.LN2));
-    let cw = 0;
-    let ruidosa = 0;
-    e.emisores.forEach((em) => {
+    const lo = Math.min(inicioHz, finHz) - 8 * sigma;
+    const hi = Math.max(inicioHz, finHz) + 8 * sigma;
+    const tonos = [];
+    const segs = [];
+    esc.emisores.forEach((em) => {
       if (em.apagado) return;
       if (em.tipo === 'cw') {
-        const d = fHz - em.fcHz;
-        if (Math.abs(d) < 8 * sigma) cw += dbmAMw(em.potenciaDbm) * Math.exp(-(d * d) / (2 * sigma * sigma));
+        if (em.fcHz >= lo && em.fcHz <= hi) tonos.push({ f: em.fcHz, mw: dbmAMw(em.potenciaDbm) });
         return;
       }
-      segmentosEmisor(em).forEach((s) => {
-        if (fHz < s.a - 8 * sigma || fHz > s.b + 8 * sigma) return;
-        const frac = phi((s.b - fHz) / sigma) - phi((s.a - fHz) / sigma);
-        ruidosa += s.p * sigma * Math.sqrt(2 * Math.PI) * frac;
-      });
+      segmentosEmisor(em).forEach((s) => { if (s.b >= lo && s.a <= hi) segs.push(s); });
     });
+    const fase = [];
+    if (esc.ruidoFase) {
+      const bn = rbwHz * ENBW_GAUSS;
+      const umbral = sueloMw > 0 ? sueloMw * 1e-3 : 0;
+      esc.ruidoFase.forEach((p) => {
+        let dMax = Infinity;
+        if (umbral > 0) {
+          // Rejilla logaritmica de mayor a menor: la primera distancia con aporte visible
+          dMax = 0;
+          for (let i = RF_PASOS; i >= 0; i--) {
+            const x = Math.pow(10, RF_LOG_MIN + ((RF_LOG_MAX - RF_LOG_MIN) * i) / RF_PASOS);
+            if (aporteRuidoFase(p, x, bn) > umbral) { dMax = x * 1.06; break; }
+          }
+        }
+        // Distancia del borde de la portadora a la ventana
+        const dVentana = Math.max(0, inicioHz - (p.fcHz + p.medio), (p.fcHz - p.medio) - finHz);
+        if (dVentana <= dMax) fase.push({ fcHz: p.fcHz, medio: p.medio, mw: p.mw, dMax });
+      });
+    }
+    return { compilado: true, rbwHz, sigma, tonos, segs, fase };
+  }
+
+  // Potencia (mW) que capta un filtro RBW gaussiano centrado en fHz.
+  // Devuelve por separado la de tonos (determinista) y la de señales tipo ruido.
+  // esc puede ser un escenario o uno ya compilado para ese RBW (barridos).
+  function potenciaEnRbw(fHz, rbwHz, esc) {
+    const c = esc && esc.compilado && esc.rbwHz === rbwHz
+      ? esc : compilar(esc || escenarioEfectivo(), rbwHz, fHz, fHz, 0);
+    const sigma = c.sigma;
+    const dosS2 = 2 * sigma * sigma;
+    const lim = 8 * sigma;
+    let cw = 0;
+    let ruidosa = 0;
+    const tonos = c.tonos;
+    for (let i = 0; i < tonos.length; i++) {
+      const d = fHz - tonos[i].f;
+      if (d < lim && d > -lim) cw += tonos[i].mw * Math.exp(-(d * d) / dosS2);
+    }
+    const segs = c.segs;
+    const k = sigma * Math.sqrt(2 * Math.PI);
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      if (fHz < s.a - lim || fHz > s.b + lim) continue;
+      ruidosa += s.p * k * (phi((s.b - fHz) / sigma) - phi((s.a - fHz) / sigma));
+    }
     // Ruido de fase (solo en el escenario medido): faldas alrededor de las portadoras fuertes.
     // Dentro del propio RBW manda la forma del filtro, asi que se cuenta a partir de 1 RBW.
-    if (e.ruidoFase) {
+    const fase = c.fase;
+    if (fase.length) {
       const bn = rbwHz * ENBW_GAUSS;
-      e.ruidoFase.forEach((p) => {
+      for (let i = 0; i < fase.length; i++) {
+        const p = fase[i];
         const d = Math.abs(fHz - p.fcHz) - p.medio;
-        if (d <= rbwHz) return;
-        if (!p.medio) {
-          ruidosa += p.mw * Math.pow(10, ruidoFaseDbcHz(d) / 10) * bn;
-        } else {
-          // Señal ancha de densidad plana: convolucion del canal con L(f)
-          const ancho = 2 * p.medio;
-          ruidosa += (p.mw / ancho) * bn * (ruidoFaseAcumulado(d) - ruidoFaseAcumulado(d + ancho));
-        }
-      });
+        if (d > rbwHz && d <= p.dMax) ruidosa += aporteRuidoFase(p, d, bn);
+      }
     }
     return { cw, ruidosa };
   }
@@ -319,12 +367,26 @@
     }
     return acum;
   })();
-  function ruidoFaseAcumulado(x) {
+  // L(f) en veces (no dB) en la misma rejilla: evita un Math.pow por punto del barrido
+  const RUIDO_FASE_LIN = (function () {
+    const v = [];
+    for (let i = 0; i <= RF_PASOS; i++) {
+      v.push(Math.pow(10, ruidoFaseDbcHz(Math.pow(10, RF_LOG_MIN + ((RF_LOG_MAX - RF_LOG_MIN) * i) / RF_PASOS)) / 10));
+    }
+    return v;
+  })();
+  function interpolarRejilla(tabla, x, fuera) {
     const pos = ((Math.log10(Math.max(1, x)) - RF_LOG_MIN) / (RF_LOG_MAX - RF_LOG_MIN)) * RF_PASOS;
-    if (pos >= RF_PASOS) return 0;
+    if (pos >= RF_PASOS) return fuera;
     const i = Math.floor(pos);
     const k = pos - i;
-    return RUIDO_FASE_ACUM[i] * (1 - k) + RUIDO_FASE_ACUM[i + 1] * k;
+    return tabla[i] * (1 - k) + tabla[i + 1] * k;
+  }
+  function ruidoFaseAcumulado(x) {
+    return interpolarRejilla(RUIDO_FASE_ACUM, x, 0);
+  }
+  function ruidoFaseLineal(x) {
+    return interpolarRejilla(RUIDO_FASE_LIN, x, RUIDO_FASE_LIN[RF_PASOS]);
   }
 
   function atenuacion(estado) {
@@ -339,6 +401,11 @@
     let base = tabla[tabla.length - 1][1];
     for (let i = 0; i < tabla.length; i++) if (f < tabla[i][0]) { base = tabla[i][1]; break; }
     return base + atenuacion(estado);
+  }
+  // El DANL mas bajo de toda la banda con estos ajustes (para descartar lo que queda por debajo)
+  function danlMinimoDbmHz(estado) {
+    const tabla = estado.preamp ? DANL_TIPICO.con : DANL_TIPICO.sin;
+    return Math.min(...tabla.map((t) => t[1])) + atenuacion(estado);
   }
 
   // Nivel de entrada (dBm) con el que el analizador comprime 1 dB
@@ -436,20 +503,22 @@
   // Barrido de espectro: n puntos entre inicioHz y finHz (dBm por punto)
   // Simula filtro RBW, ruido, filtro de video (VBW) y detector.
   function barrido(estado, inicioHz, finHz, n, semilla) {
-    const esc = escenarioMedido(estado);
     const rnd = crearAleatorio(semilla);
     const rbw = Math.max(1, parsearHz(estado.rbw, 30e3));
     const vbw = Math.max(1, parsearHz(estado.vbw, 300e3));
-    const ruidoRbw = (f) => dbmAMw(danlDbmHz(estado, f) + 10 * Math.log10(rbw * ENBW_GAUSS));
+    const bnDb = 10 * Math.log10(rbw * ENBW_GAUSS);
+    const ruidoRbw = (f) => dbmAMw(danlDbmHz(estado, f) + bnDb);
     const detector = estado.detector || 'Auto Peak';
     const paso = n > 1 ? (finHz - inicioHz) / (n - 1) : 0;
+    // Escenario compilado una vez para todo el barrido: solo lo que cae en el span
+    // (las submuestras llegan medio paso mas alla de cada extremo)
+    const esc = compilar(escenarioMedido(estado), rbw, inicioHz - Math.abs(paso) / 2, finHz + Math.abs(paso) / 2,
+      dbmAMw(danlMinimoDbmHz(estado) + bnDb));
     // Submuestras por pixel para no perder señales estrechas entre pixeles
     const nSub = Math.max(1, Math.min(12, Math.ceil(Math.abs(paso) / (rbw / 2))));
     const nMuestras = Math.max(nSub, 4);
     // Filtro de video: VBW < RBW promedia el ruido
     const mVideo = Math.max(1, Math.min(20, Math.round(rbw / vbw)));
-    // La entrada siempre ve el escenario activo; para "desconectar" se usa un escenario sin emisores
-    const sinSenal = false;
 
     function exponencialPromediada() {
       let s = 0;
@@ -467,7 +536,7 @@
       let muestraCentral = 0;
       for (let k = 0; k < nMuestras; k++) {
         const fk = nMuestras === 1 ? f0 : f0 + paso * ((k + 0.5) / nMuestras - 0.5);
-        const p = sinSenal ? { cw: 0, ruidosa: 0 } : potenciaEnRbw(fk, rbw, esc);
+        const p = potenciaEnRbw(fk, rbw, esc);
         const v = p.cw + (p.ruidosa + ruidoMw) * exponencialPromediada();
         if (v > max) max = v;
         if (v < min) min = v;
@@ -496,10 +565,12 @@
     const swtS = Math.max(1e-6, (Number(estado.tiempoBarridoMs) || 100) / 1000);
     const fin = tiempoS();
     const inicio = fin - swtS;
+    // Sin emisores que cambien con el tiempo, el escenario es el mismo en todos los puntos
+    const fijo = escenario().emisores.some(esVariable) ? null : compilar(escenarioMedido(estado), rbw, fHz, fHz, 0);
     const salida = new Array(n);
     for (let i = 0; i < n; i++) {
       const t = inicio + (n > 1 ? (swtS * i) / (n - 1) : 0);
-      const p = potenciaEnRbw(fHz, rbw, escenarioMedido(estado, t));
+      const p = potenciaEnRbw(fHz, rbw, fijo || escenarioMedido(estado, t));
       let s = 0;
       for (let k = 0; k < mVideo; k++) s += -Math.log(rnd());
       salida[i] = mwADbm(p.cw + (p.ruidosa + ruidoMw) * (s / mVideo));
