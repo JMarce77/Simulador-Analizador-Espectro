@@ -2,7 +2,8 @@
   'use strict';
 
   let audioCtx = null;
-  let habilitado = true;
+  // Las pruebas automaticas pulsan teclas sin una persona delante: sin sonido
+  let habilitado = !global.FSH4_PRUEBAS;
   let huboInteraccion = false;
   let ultimoPitidoMs = 0;
 

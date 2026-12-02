@@ -38,6 +38,11 @@ Referencia en Edge sin ventana (paso 10 del plan):
 | Espectrograma lleno del Interference Analyzer | 11 ms (picos de 125 ms) | 1 ms |
 | Spectrum > Spectrogram | 6 ms | 0.7 ms |
 
+El máximo de los espectrogramas llenos puede salir de 100 a 370 ms. No es el simulador: `perfil.js` dibuja
+cientos de fotogramas seguidos sin dejar que el navegador los muestre, y el canvas acumula operaciones hasta
+vaciarlas de golpe. Con un fotograma de pantalla entre barrido y barrido, como en el uso real, el máximo
+queda en unos 3.5 ms (auditoría del 3/12/2026).
+
 ## Sesión guardada
 
 La pagina de pruebas define `window.FSH4_PRUEBAS = true`: asi el simulador no recupera la sesion guardada en el navegador ni guarda nada (`js/persistencia.js`). Las pruebas de persistencia usan un almacen en memoria (`FSH4Persistencia.usarAlmacen`).

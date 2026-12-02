@@ -597,8 +597,9 @@
   const modosTraza = ['Clear/Write', 'Average', 'Max Hold', 'Min Hold', 'View'];
   const detectoresTraza = ['Auto Peak', 'Max Peak', 'Min Peak', 'Sample', 'RMS'];
   const modosTraceMath = ['Off', 'Trace-Memory', 'Memory-Trace'];
-  const opcionesRbw = ['1 kHz', '3 kHz', '10 kHz', '30 kHz', '100 kHz', '300 kHz', '1 MHz'];
-  const opcionesVbw = ['1 kHz', '10 kHz', '30 kHz', '100 kHz', '300 kHz', '1 MHz', '3 MHz'];
+  // RBW y VBW de 1 Hz a 3 MHz en secuencia 1-3-10 (manual 5.2.3.1 y 5.2.3.2)
+  const opcionesRbw = ['1 Hz', '3 Hz', '10 Hz', '30 Hz', '100 Hz', '300 Hz', '1 kHz', '3 kHz', '10 kHz', '30 kHz', '100 kHz', '300 kHz', '1 MHz', '3 MHz'];
+  const opcionesVbw = opcionesRbw.slice();
   // Secuencia 1-3-10 de RBW de 1 Hz a 3 MHz (manual 5.2.3.1)
   const pasosRbwHz = [1, 3, 10, 30, 100, 300, 1e3, 3e3, 10e3, 30e3, 100e3, 300e3, 1e6, 3e6];
   // Canal minimo 833 Hz (manual 5.1.2.3). Span = 1.2 x Ch BW por defecto; maximo 10 x Ch BW (5.1.2.4)
@@ -691,11 +692,6 @@
   }
 
   // ---------- Buffer de entrada con cursor (manual 3.2.4: izq/der mueven el cursor) ----------
-  function ponerBuffer(texto) {
-    bufferEntrada = String(texto);
-    cursorPos = bufferEntrada.length;
-  }
-
   function limpiarBuffer() {
     bufferEntrada = '';
     cursorPos = 0;
@@ -865,12 +861,22 @@
 
   // SWT minimo: 20 ms por cada 600 MHz de span (manual 5.2.4.1) y
   // crece con 1/RBW^2 (RBW/3 -> SWT x9, manual 5.2.3.1).
+  // Limites del SWT (manual 5.2.4.1): con span > 0, 20 ms por cada 600 MHz de span como minimo;
+  // en Zero Span, de 200 us a 1000 s
+  const SWT_MAX_MS = 1e6;
+  function swtMinimoMs(estado) {
+    if (estado && estado.spanCero) return 0.2;
+    const spanMhz = Math.max(0, Number(estado && estado.spanMhz) || 0);
+    return Math.max(20, (spanMhz / 600) * 20);
+  }
+
   function calcularTiempoBarridoAutoMs(estado) {
     const spanMhz = Math.max(0.01, Number(estado.spanMhz) || 10);
     const rbwHz = Math.max(1, parsearHz(estado.rbw) || 30e3);
     const porSpan = (spanMhz / 600) * 20;
     const porRbw = 2.5 * ((spanMhz * 1e6) / (rbwHz * rbwHz)) * 1000;
-    return Number(Math.max(20, porSpan, porRbw).toFixed(1));
+    // Tope de 1000 s (manual 5.2.3.1: el SWT maximo permitido)
+    return Number(Math.min(SWT_MAX_MS, Math.max(20, porSpan, porRbw)).toFixed(1));
   }
 
   // Los marcadores conservan su frecuencia (o distancia, en DTF) al cambiar el span o el centro:
@@ -1481,14 +1487,25 @@
       etiqueta: 'Sweep Time:',
       magnitud: 'ms',
       valor: (e) => formatearTiempoBarrido(Number(e.tiempoBarridoMs)),
-      confirmar: (val) => {
-        const clamped = Math.max(0.2, Math.min(1000000, val));
-        global.FSH4Estado.actualizar({ tiempoBarridoMs: Number(clamped.toFixed(2)), autoTiempoBarrido: false });
+      confirmar: (val, raw, unidad, e) => {
+        const clamped = Math.max(swtMinimoMs(e), Math.min(SWT_MAX_MS, val));
+        // Si el valor se sale de los limites se avisa: con ENTER el numero va en ns (manual 3.2.2)
+        // y "500 + ENTER" acaba en el minimo sin que se note por que.
+        let aviso = '';
+        if (clamped !== val) {
+          const u = String(unidad || '').toUpperCase();
+          const nombreU = u.includes('GHZ') ? 's' : u.includes('MHZ') ? 'ms' : u.includes('KHZ') ? 'µs' : 'ns';
+          const limite = val < clamped ? 'min' : 'max';
+          aviso = `SWT ${raw} ${nombreU} -> ${limite} ${formatearTiempoBarrido(clamped)}`;
+          if (!u.includes('HZ')) aviso += ' (ENTER = ns, use MHz = ms)';
+        }
+        global.FSH4Estado.actualizar({ tiempoBarridoMs: Number(clamped.toFixed(2)), autoTiempoBarrido: false, estadoBarridoTexto: aviso });
       },
       paso: (direccion, porCursor, e) => {
         const actual = Number(e.tiempoBarridoMs) || 20;
-        const paso = Math.max(5, actual * 0.2);
-        const nuevo = Math.max(0.2, Math.min(1000000, actual + direccion * paso));
+        // Paso del 20 %, como minimo 5 ms (o el 20 % del valor por debajo de 25 ms en Zero Span)
+        const paso = actual >= 25 ? Math.max(5, actual * 0.2) : Math.max(0.05, actual * 0.2);
+        const nuevo = Math.max(swtMinimoMs(e), Math.min(SWT_MAX_MS, actual + direccion * paso));
         global.FSH4Estado.actualizar({ tiempoBarridoMs: Number(nuevo.toFixed(2)), autoTiempoBarrido: false });
       }
     },
@@ -1756,8 +1773,14 @@
     }
   }
 
+  // Con una lista de seleccion abierta las cifras no van a ningun campo: se elige con la
+  // rueda, los cursores o ENTER (si no, quedarian ocultas y el siguiente ENTER las aplicaria)
+  function hayDesplegableAbierto() {
+    return !!(global.FSH4Estado && global.FSH4Estado.obtener().subdesplegable);
+  }
+
   function escribirCaracter(car) {
-    if (!car || !estaEncendido()) return;
+    if (!car || !estaEncendido() || hayDesplegableAbierto()) return;
     if (car === '.' && bufferEntrada.includes('.')) return;
     if (car === '-' && bufferEntrada.length > 0) return;
     bufferEntrada = bufferEntrada.slice(0, cursorPos) + car + bufferEntrada.slice(cursorPos);
@@ -1767,7 +1790,7 @@
 
   // BACK: borra el caracter anterior al cursor (manual 3.2.1)
   function borrarCaracter() {
-    if (!estaEncendido() || !bufferEntrada.length || cursorPos <= 0) return;
+    if (!estaEncendido() || hayDesplegableAbierto() || !bufferEntrada.length || cursorPos <= 0) return;
     bufferEntrada = bufferEntrada.slice(0, cursorPos - 1) + bufferEntrada.slice(cursorPos);
     cursorPos -= 1;
     refrescarPantalla();
@@ -1849,8 +1872,26 @@
     };
   }
 
+  // Otros ajustes que el dataset guarda tal cual: Zero Span, eje, lineas y limites, trazas y
+  // ajustes de las medidas. Un dataset antiguo que no los traiga deja los actuales.
+  const CAMPOS_EXTRA_DATASET = [
+    'spanCero', 'unidadEje', 'refOffsetDb', 'cfStepModo', 'cfStepMhz', 'modoBarrido', 'triggerVideoPct',
+    'displayLineActiva', 'displayLineDbm', 'limiteSupDbm', 'limiteInfDbm', 'limitesOn', 'audioBeep',
+    'mostrarTrace2', 'mostrarMemoria', 'trazaMemoria', 'traceMath', 'verListaMarcadores', 'ndbActivo', 'ndbDb',
+    'obwPct', 'aclrTx', 'aclrAdj', 'aclrEspMhz', 'aclrRelativo', 'aclrLimites', 'semLista', 'harmN',
+    'spgmHold', 'tdmaBurstMs', 'amUmbralDbm', 'espPortIniMhz', 'espPortFinMhz', 'espLista'
+  ];
+
+  // Tope de datasets: cada uno guarda su traza y todos se conservan en el navegador
+  // (localStorage, unos 5 MB), que dejaria de guardar la sesion si se llenara
+  const MAX_DATASETS = 100;
+
   function guardarDatasetActual(estado) {
     const lista = Array.isArray(estado.datasetsGuardados) ? estado.datasetsGuardados.slice() : [];
+    if (lista.length >= MAX_DATASETS) {
+      global.FSH4Estado.actualizar({ estadoBarridoTexto: `Memory full: ${MAX_DATASETS} datasets (delete one)` });
+      return;
+    }
     const numero = String(lista.length + 1).padStart(3, '0');
     const nombre = `Dataset${numero}.set`;
     const traza = global.FSH4Grafica && typeof global.FSH4Grafica.capturarTrazaActual === 'function'
@@ -1893,6 +1934,12 @@
       marcadorActivoId: estado.marcadorActivoId,
       traza: traza ? traza.slice() : null
     };
+    CAMPOS_EXTRA_DATASET.forEach((k) => {
+      if (estado[k] === undefined) return;
+      // La traza de memoria solo hace falta si se ve o se usa en Trace Math
+      if (k === 'trazaMemoria' && !(estado.mostrarMemoria || (estado.traceMath && estado.traceMath !== 'Off'))) return;
+      snapshot[k] = Array.isArray(estado[k]) ? estado[k].slice() : estado[k];
+    });
 
     lista.push(snapshot);
     indiceRecallActual = lista.length - 1;
@@ -1956,6 +2003,10 @@
       ultimaTrazaCapturada: Array.isArray(ds.traza) ? ds.traza.slice() : null,
       estadoBarridoTexto: `Recalled ${ds.nombre}`
     };
+    CAMPOS_EXTRA_DATASET.forEach((k) => {
+      if (ds[k] !== undefined) patch[k] = Array.isArray(ds[k]) ? ds[k].slice() : ds[k];
+    });
+    if (ds.mostrarMemoria && !Array.isArray(ds.trazaMemoria)) patch.mostrarMemoria = false;
     Object.keys(patch).forEach((k) => {
       if (patch[k] === undefined) delete patch[k];
     });
@@ -2289,7 +2340,8 @@
         // Manual 3.3: el preset devuelve todos los ajustes a su estado por defecto, y ese
         // estado por defecto es el del modo de funcionamiento activo (no se sale del modo).
         // Con Preset Mode "User Defined" se cargan ademas los ajustes del Preset Dataset.
-        const modoActual = global.FSH4Estado.obtener().modo || 'SPECTRUM';
+        const modoGuardado = global.FSH4Estado.obtener().modo;
+        const modoActual = modos() && modos().NOMBRES[modoGuardado] ? modoGuardado : 'SPECTRUM';
         global.FSH4Estado.restablecer();
         if (modos()) modos().reiniciar();
         limpiarBuffer();

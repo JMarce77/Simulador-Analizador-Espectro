@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="css/carcasa.css" />
   <link rel="stylesheet" href="css/pantalla.css" />
   <link rel="stylesheet" href="css/generador.css" />
-  </head>
+</head>
 <body>
 
   <main class="fsh4-unit" id="rs-fsh4-chassis" aria-label="Analizador de Espectro Rohde & Schwarz FSH4">
@@ -86,7 +86,7 @@
 
             <!-- Rejilla de medición y traza -->
             <div class="lcd-grid-container" id="grid-container">
-              <canvas id="spectrumCanvas"></canvas>
+              <canvas id="spectrumCanvas" role="img" aria-label="Pantalla del analizador de espectro"></canvas>
               <div class="lcd-input-overlay">
                 <span>Ch BW:</span>
                 <div class="lcd-input-value">3.84 MHz</div>
@@ -242,7 +242,7 @@
           <div class="wheel-and-side-wrap">
             <!-- Rueda física giratoria -->
             <div class="rotary-well">
-              <div class="rotary-knob" id="rotary-wheel" role="slider" aria-label="Rueda giratoria central" tabindex="0">
+              <div class="rotary-knob" id="rotary-wheel" role="slider" aria-label="Rueda giratoria central" aria-valuetext="Flechas para girar, Enter para confirmar" tabindex="0">
                 <div class="rotary-center-cap"></div>
               </div>
             </div>

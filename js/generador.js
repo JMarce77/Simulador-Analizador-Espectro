@@ -441,6 +441,12 @@
     });
   }
 
+  // Limites de un escenario importado: lo que el simulador puede dibujar con sentido
+  const MAX_EMISORES = 200;
+  const MAX_REFLEXIONES = 50;
+  const esNumero = (v) => typeof v === 'number' && Number.isFinite(v);
+  const enRango = (v, min, max) => esNumero(v) && v >= min && v <= max;
+
   // Devuelve un texto con el problema, o '' si el fichero es valido
   function validarEscenario(d) {
     if (!d || typeof d !== 'object') return 'el fichero no contiene un objeto JSON';
@@ -448,34 +454,52 @@
     if (typeof d.nombre !== 'string' || !d.nombre.trim()) return 'falta el nombre del escenario';
     const esc = d.escenario;
     if (!esc || !Array.isArray(esc.emisores)) return 'falta la lista de señales (escenario.emisores)';
+    if (esc.emisores.length > MAX_EMISORES) return `demasiadas señales (${esc.emisores.length}; máximo ${MAX_EMISORES})`;
     for (let i = 0; i < esc.emisores.length; i += 1) {
       const em = esc.emisores[i];
       const n = `señal ${i + 1}`;
       if (!em || typeof em !== 'object') return `${n}: no es un objeto`;
       if (typeof em.nombre !== 'string') return `${n}: falta el nombre`;
       if (TIPOS_EMISOR.indexOf(em.tipo) < 0) return `${n} (${em.nombre}): tipo "${em.tipo}" no válido (cw, banda o ruido)`;
-      if (!(Number(em.fcHz) > 0 && Number(em.fcHz) <= 8e9)) return `${n} (${em.nombre}): frecuencia fcHz no válida`;
-      if (!Number.isFinite(Number(em.potenciaDbm))) return `${n} (${em.nombre}): potencia no válida`;
-      if (em.tipo !== 'cw' && !(Number(em.anchoHz) > 0)) return `${n} (${em.nombre}): falta el ancho de banda (anchoHz)`;
+      if (!(esNumero(em.fcHz) && em.fcHz > 0 && em.fcHz <= 8e9)) return `${n} (${em.nombre}): frecuencia fcHz no válida (número de 1 Hz a 8 GHz)`;
+      if (!enRango(em.potenciaDbm, -200, 40)) return `${n} (${em.nombre}): potencia no válida (número de -200 a +40 dBm)`;
+      if (em.tipo !== 'cw' && !(esNumero(em.anchoHz) && em.anchoHz > 0 && em.anchoHz <= 8e9)) return `${n} (${em.nombre}): falta el ancho de banda (anchoHz, número de hasta 8 GHz)`;
+      if (em.aclrDbc !== undefined && !enRango(em.aclrDbc, -150, 0)) return `${n} (${em.nombre}): aclrDbc no válido (número de -150 a 0 dBc)`;
+      if (em.bordeHz !== undefined && !(esNumero(em.bordeHz) && em.bordeHz >= 0)) return `${n} (${em.nombre}): bordeHz no válido`;
     }
     if (esc.cable) {
-      if (!S().modelosCable[esc.cable.modelo]) return `modelo de cable desconocido: ${esc.cable.modelo}`;
-      if (!(Number(esc.cable.longitudM) > 0) || !Array.isArray(esc.cable.reflexiones)) return 'datos del cable incompletos';
+      if (typeof esc.cable !== 'object' || !S().modelosCable[esc.cable.modelo]) return `modelo de cable desconocido: ${esc.cable && esc.cable.modelo}`;
+      if (!(esNumero(esc.cable.longitudM) && esc.cable.longitudM > 0) || !Array.isArray(esc.cable.reflexiones)) return 'datos del cable incompletos';
+      if (esc.cable.reflexiones.length > MAX_REFLEXIONES) return `demasiadas reflexiones en el cable (máximo ${MAX_REFLEXIONES})`;
+      for (let i = 0; i < esc.cable.reflexiones.length; i += 1) {
+        const r = esc.cable.reflexiones[i];
+        if (!r || !enRango(r.distM, 0, 1500) || !(esNumero(r.rlDb) && r.rlDb > 0 && r.rlDb < 80)) return `reflexión ${i + 1} del cable no válida (distM 0-1500 m, rlDb 0-80 dB)`;
+      }
     }
     const sug = d.sugerencia;
-    if (sug && !(NOMBRE_MODO[sug.modo] && Number(sug.freqGhz) > 0 && Number(sug.spanMhz) > 0)) return 'sugerencia de configuración no válida';
+    if (sug && !(NOMBRE_MODO[sug.modo] && esNumero(sug.freqGhz) && sug.freqGhz > 0 && esNumero(sug.spanMhz) && sug.spanMhz > 0)) return 'sugerencia de configuración no válida';
     return '';
   }
 
+  // Id del escenario importado: sale del nombre; si otro escenario importado con otro nombre
+  // ya tiene ese id ("Mi prueba" y "mi-prueba!"), se le añade -2, -3...
   function idImportado(nombre) {
-    const base = String(nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    const base = String(nombre).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'escenario';
     return `importado-${base}`;
   }
 
+  function idLibre(nombre) {
+    const base = idImportado(nombre);
+    const ocupado = (id) => CATALOGO.some((c) => c.id === id && !(c.importado && c.original && c.original.nombre === nombre));
+    let id = base;
+    for (let k = 2; ocupado(id); k += 1) id = `${base}-${k}`;
+    return id;
+  }
+
   // Añade (o sustituye) un escenario importado en el catalogo, sin seleccionarlo
   function registrarImportado(d) {
-    const id = idImportado(d.nombre);
+    const id = idLibre(d.nombre);
     const def = copia(d.escenario);
     if (!def.dut) def.dut = dutFiltro();
     const enCatalogo = CATALOGO.some((c) => c.id !== id && c.nombre === d.nombre);

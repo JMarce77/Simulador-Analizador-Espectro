@@ -24,6 +24,20 @@
     esperar(!E().autoTiempoBarrido, 'queda en manual');
   });
 
+  prueba('Manual SWP Time: aviso cuando el valor se ajusta al limite (ENTER = ns)', () => {
+    A.tecla('btn-sweep');
+    A.sk(1);
+    A.teclear('500');                              // ENTER: 500 ns
+    igual(E().tiempoBarridoMs, 20, 'al minimo de 20 ms');
+    esperar(/500 ns -> min 20 ms/.test(E().estadoBarridoTexto) && /ENTER = ns/.test(E().estadoBarridoTexto), 'aviso: ' + E().estadoBarridoTexto);
+    A.sk(1);
+    A.teclear('2000', 'GHz/-dBm');                 // 2000 s
+    esperar(/max 1000 s/.test(E().estadoBarridoTexto) && !/ENTER/.test(E().estadoBarridoTexto), 'aviso de maximo: ' + E().estadoBarridoTexto);
+    A.sk(1);
+    A.teclear('50', 'MHz/dBm');
+    igual(E().estadoBarridoTexto, '', 'sin aviso con un valor valido');
+  });
+
   prueba('Barrido reproducible con la misma semilla', () => {
     Gr().fijarSemilla(7);
     const t1 = A.traza().slice();

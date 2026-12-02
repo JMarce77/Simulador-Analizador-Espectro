@@ -235,8 +235,7 @@ button.hw-btn {
 }
 
 /* Animación física de pulsación: hundimiento de 2.5px y reducción de sombra */
-button.hw-btn:active,
-button.hw-btn.pressed {
+button.hw-btn:active {
   transform: translateY(2.5px);
 }
 
@@ -263,8 +262,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.3);
 }
 
-.btn-fkey:active,
-.btn-fkey.pressed {
+.btn-fkey:active {
   box-shadow:
     0 0.5px 0 #23262c,
     0 1px 2px rgba(0, 0, 0, 0.4),
@@ -294,8 +292,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.65);
 }
 
-.btn-oval-mid:active,
-.btn-oval-mid.pressed {
+.btn-oval-mid:active {
   box-shadow:
     0 0.5px 0 #5b616b,
     0 1px 3px rgba(0, 0, 0, 0.35),
@@ -333,8 +330,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.9);
 }
 
-.btn-oval-light:active,
-.btn-oval-light.pressed {
+.btn-oval-light:active {
   box-shadow:
     0 0.5px 0 #7b828e,
     0 1px 3px rgba(0, 0, 0, 0.35),
@@ -361,8 +357,7 @@ button.hw-btn.pressed {
   color: #1f1402;
 }
 
-.btn-power:active,
-.btn-power.pressed {
+.btn-power:active {
   box-shadow:
     0 0.5px 0 #6e4303,
     0 1px 3px rgba(0, 0, 0, 0.4),
@@ -411,8 +406,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.9);
 }
 
-.btn-num:active,
-.btn-num.pressed {
+.btn-num:active {
   box-shadow:
     0 0.5px 0 #7b828e,
     0 1px 2px rgba(0, 0, 0, 0.35),
@@ -434,8 +428,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.6);
 }
 
-.btn-unit:active,
-.btn-unit.pressed {
+.btn-unit:active {
   box-shadow:
     0 0.5px 0 #5b616b,
     0 1px 2px rgba(0, 0, 0, 0.35),
@@ -463,8 +456,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.6);
 }
 
-.btn-action-grey:active,
-.btn-action-grey.pressed {
+.btn-action-grey:active {
   box-shadow:
     0 0.5px 0 #5b616b,
     0 1px 2px rgba(0, 0, 0, 0.35),
@@ -485,8 +477,7 @@ button.hw-btn.pressed {
     inset 0 1px 1px rgba(255, 255, 255, 0.3);
 }
 
-.btn-enter:active,
-.btn-enter.pressed {
+.btn-enter:active {
   box-shadow:
     0 0.5px 0 #23262c,
     0 1px 2px rgba(0, 0, 0, 0.4),
@@ -622,8 +613,7 @@ button.hw-btn.pressed {
   font-size: 8px;
 }
 
-.btn-side-pill:active,
-.btn-side-pill.pressed {
+.btn-side-pill:active {
   box-shadow:
     0 0.5px 0 #7b828e,
     0 1px 2px rgba(0, 0, 0, 0.35);
@@ -661,8 +651,7 @@ button.hw-btn.pressed {
   color: #1e232b;
 }
 
-.btn-arrow:active,
-.btn-arrow.pressed {
+.btn-arrow:active {
   box-shadow:
     0 0.5px 0 #7b828e,
     0 1px 2px rgba(0, 0, 0, 0.35);
@@ -728,8 +717,7 @@ button.hw-btn.pressed {
     inset 0 1px 2px rgba(255, 255, 255, 0.45);
 }
 
-.btn-preset:active,
-.btn-preset.pressed {
+.btn-preset:active {
   box-shadow:
     0 0.5px 0 #0a291a,
     0 1px 2px rgba(0, 0, 0, 0.4),
@@ -744,4 +732,11 @@ svg.icon-svg {
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Foco visible al manejar el panel con el teclado (Tab) */
+button.hw-btn:focus-visible,
+.rotary-knob:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
 }

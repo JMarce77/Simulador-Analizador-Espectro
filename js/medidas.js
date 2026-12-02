@@ -73,7 +73,7 @@
 
   // ---------- Escalas de RBW y VBW ----------
   const RBWS = [['10 Hz', 10], ['30 Hz', 30], ['100 Hz', 100], ['300 Hz', 300], ['1 kHz', 1e3], ['3 kHz', 3e3], ['10 kHz', 10e3], ['30 kHz', 30e3], ['100 kHz', 100e3], ['300 kHz', 300e3], ['1 MHz', 1e6], ['3 MHz', 3e6]];
-  const VBWS = [['1 kHz', 1e3], ['10 kHz', 10e3], ['30 kHz', 30e3], ['100 kHz', 100e3], ['300 kHz', 300e3], ['1 MHz', 1e6], ['3 MHz', 3e6]];
+  const VBWS = [['1 kHz', 1e3], ['3 kHz', 3e3], ['10 kHz', 10e3], ['30 kHz', 30e3], ['100 kHz', 100e3], ['300 kHz', 300e3], ['1 MHz', 1e6], ['3 MHz', 3e6]];
   // Mayor RBW que no pasa de maxHz (la menor si ninguna cabe)
   function rbwHasta(maxHz) {
     let t = RBWS[0][0];

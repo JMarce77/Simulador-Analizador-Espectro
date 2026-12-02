@@ -130,6 +130,7 @@
   // El espectrograma del IA tiene su propio historial (ver crearEspectrograma)
 
   function activar(modo, extraCfg) {
+    if (!NOMBRES[modo]) modo = 'SPECTRUM';        // un modo desconocido (sesion antigua o danada)
     const est = E().obtener();
     const anterior = modoDe(est);
     const aj = ajustes(est);

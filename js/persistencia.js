@@ -25,7 +25,7 @@
   let almacen = null;
   try { almacen = global.localStorage; } catch (err) { almacen = null; }
   let ultimoTexto = '';
-  let bloqueado = false;      // tras "Borrar lo guardado" no se vuelve a guardar
+  let bloqueado = false;      // true -> no se guarda nada (lo usan las pruebas con bloquear())
   let avisoCuota = false;
   let temporizador = null;
 
@@ -40,6 +40,31 @@
       menus: global.FSH4Menus ? global.FSH4Menus.preferencias() : null,
       generador: global.FSH4Generador ? global.FSH4Generador.exportarEstado() : null
     };
+  }
+
+  // Deja solo los campos que conoce el estado inicial y con un tipo compatible: lo que no
+  // encaje (sesion de otra version, almacen manipulado) se queda con su valor por defecto.
+  function depurarEstado(guardado, base) {
+    const limpio = {};
+    const modos = global.FSH4Modos && global.FSH4Modos.NOMBRES;
+    Object.keys(guardado).forEach((k) => {
+      if (!Object.prototype.hasOwnProperty.call(base, k)) return;
+      const v = guardado[k];
+      const d = base[k];
+      if (typeof v === 'number' && !Number.isFinite(v)) return;
+      if (d === null || d === undefined) {
+        if (v === null || typeof v === 'number' || typeof v === 'object' || typeof v === 'string') limpio[k] = v;
+        return;
+      }
+      if (Array.isArray(d)) { if (Array.isArray(v)) limpio[k] = v; return; }
+      if (typeof v === typeof d) limpio[k] = v;
+    });
+    if (limpio.modo !== undefined && modos && !modos[limpio.modo]) delete limpio.modo;
+    if (Array.isArray(limpio.marcadores)) {
+      limpio.marcadores = limpio.marcadores.filter((m) => m && Number.isFinite(m.id) && Number.isFinite(m.indice));
+      if (!limpio.marcadores.length) { limpio.marcadores = null; limpio.marcadorActivoId = null; }
+    }
+    return limpio;
   }
 
   function redibujar() {
@@ -58,7 +83,8 @@
       if (datos.generador && global.FSH4Generador) global.FSH4Generador.importarEstado(datos.generador);
       if (datos.menus && M) M.fijarPreferencias(datos.menus);
       E.restablecer();
-      E.actualizar(Object.assign(JSON.parse(JSON.stringify(datos.estado)), { encendido: true, subdesplegable: null, estadoBarridoTexto: '' }));
+      const estado = depurarEstado(JSON.parse(JSON.stringify(datos.estado)), Object.assign({}, E.obtener()));
+      E.actualizar(Object.assign(estado, { encendido: true, subdesplegable: null, estadoBarridoTexto: '' }));
       if (M) M.aplicarMenu(M.menuRaiz(E.obtener()));
       if (global.FSH4Grafica) global.FSH4Grafica.limpiarErrorDibujo();
       redibujar();
@@ -105,6 +131,8 @@
       if (!avisoCuota) {
         avisoCuota = true;
         console.warn('FSH4: no se pudo guardar la sesion (¿almacenamiento lleno?)', err);
+        // Tambien en la pantalla: si no, se perderian los cambios sin que se note
+        if (global.FSH4Estado) global.FSH4Estado.actualizar({ estadoBarridoTexto: 'Session not saved: browser storage full' });
       }
       return false;
     }
