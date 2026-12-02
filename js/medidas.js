@@ -235,8 +235,8 @@
   function nivelEn(estado, fHz) {
     if (!S() || fHz > 3.6e9 || fHz < 1e5) return null;
     const rbw = Math.max(1, U.parsearHz(estado.rbw, 30e3));
-    const p = S().potenciaEnRbw(fHz, rbw);
-    const ruido = mw(S().danlDbmHz(estado) + 10 * Math.log10(rbw * S().ENBW_GAUSS));
+    const p = S().potenciaEnRbw(fHz, rbw, S().escenarioMedido(estado));
+    const ruido = mw(S().danlDbmHz(estado, fHz) + 10 * Math.log10(rbw * S().ENBW_GAUSS));
     return dbm(p.cw + p.ruidosa + ruido);
   }
 

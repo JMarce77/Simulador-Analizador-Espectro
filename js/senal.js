@@ -213,6 +213,22 @@
         ruidosa += s.p * sigma * Math.sqrt(2 * Math.PI) * frac;
       });
     });
+    // Ruido de fase (solo en el escenario medido): faldas alrededor de las portadoras fuertes.
+    // Dentro del propio RBW manda la forma del filtro, asi que se cuenta a partir de 1 RBW.
+    if (e.ruidoFase) {
+      const bn = rbwHz * ENBW_GAUSS;
+      e.ruidoFase.forEach((p) => {
+        const d = Math.abs(fHz - p.fcHz) - p.medio;
+        if (d <= rbwHz) return;
+        if (!p.medio) {
+          ruidosa += p.mw * Math.pow(10, ruidoFaseDbcHz(d) / 10) * bn;
+        } else {
+          // Señal ancha de densidad plana: convolucion del canal con L(f)
+          const ancho = 2 * p.medio;
+          ruidosa += (p.mw / ancho) * bn * (ruidoFaseAcumulado(d) - ruidoFaseAcumulado(d + ancho));
+        }
+      });
+    }
     return { cw, ruidosa };
   }
 
@@ -240,12 +256,179 @@
     return potenciaBanda(0, 1e12, esc);
   }
 
-  // Ruido propio del analizador (DANL) en dBm/Hz, segun atenuador y preamplificador.
-  // -141.8 dBm/Hz sin preamplificador es un valor tipico; la mejora de 16 dB del preamplificador
-  // es una aproximacion (el manual no da cifras).
-  function danlDbmHz(estado) {
-    const att = Math.max(0, Number(estado.atenuacionDb) || 0);
-    return -141.8 + att - (estado.preamp ? 16 : 0);
+  // ===================================================================================
+  // Imperfecciones del propio analizador. Cifras de la hoja de datos del R&S FSH4
+  // (version 15.01, julio 2013); las marcadas "estimado" no figuran en ella. Ver FIDELIDAD.md.
+  // ===================================================================================
+
+  // DANL tipico (dBm/Hz) con 0 dB de atenuacion: [hasta Hz, valor]. Hoja de datos, valores "typ.".
+  // Por debajo de 100 kHz la hoja no da cifra con preamplificador: se usa la de sin preamplificador.
+  const DANL_TIPICO = {
+    sin: [[1e5, -118], [1e6, -125], [1e7, -144], [2e9, -146], [Infinity, -143]],
+    con: [[1e5, -118], [1e6, -143], [1e7, -161], [1e9, -165], [2e9, -163], [Infinity, -159]]
+  };
+  // Intercepto de 3.er orden (dBm, en la entrada con 0 dB de atenuacion). Sin preamplificador,
+  // valores tipicos; con preamplificador la hoja solo da el minimo garantizado.
+  function toiDbm(fHz, preamp) {
+    if (preamp) return fHz < 300e6 ? -15 : -12;
+    return fHz < 300e6 ? 11 : 15;
+  }
+  // Intercepto de 2.o armonico (SHI, dBm), valores nominales de la hoja de datos
+  function shiDbm(fHz, preamp) {
+    if (preamp) return 0;
+    if (fHz < 1.5e9) return 40;
+    if (fHz < 3e9) return 30;
+    return 20;
+  }
+  // Compresion de 1 dB en el mezclador (estimado: unos 12 dB por debajo del TOI). Con preamplificador
+  // baja lo mismo que el TOI (27 dB).
+  const P1DB_MEZCLADOR_DBM = 3;
+  const P1DB_BAJADA_PREAMP_DB = 27;
+  const MARGEN_AD_DB = 12;   // margen del convertidor A/D sobre el nivel de referencia (estimado)
+  // Ruido de fase SSB (dBc/Hz) frente a la separacion a la portadora. 30 kHz, 100 kHz y 1 MHz
+  // son los tipicos de la hoja de datos (a 500 MHz); 1 kHz, 10 kHz y 10 MHz son estimados.
+  const RUIDO_FASE = [[1e3, -88], [1e4, -100], [3e4, -105], [1e5, -110], [1e6, -127], [1e7, -135]];
+  const RUIDO_FASE_LOG = RUIDO_FASE.map(([f, l]) => [Math.log10(f), l]);
+
+  function ruidoFaseDbcHz(desvioHz) {
+    const x = Math.log10(Math.max(1, desvioHz));
+    const t = RUIDO_FASE_LOG;
+    if (x <= t[0][0]) return t[0][1];
+    for (let i = 1; i < t.length; i++) {
+      if (x <= t[i][0]) {
+        const k = (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
+        return t[i - 1][1] + k * (t[i][1] - t[i - 1][1]);
+      }
+    }
+    return t[t.length - 1][1];
+  }
+
+  // Integral acumulada del ruido de fase, F(x) = ∫ de x a 100 MHz de L(f) df (en veces/Hz·Hz),
+  // en una rejilla logaritmica. Sirve para la convolucion con una señal ancha de densidad plana.
+  const RF_LOG_MIN = 0;
+  const RF_LOG_MAX = 8;
+  const RF_PASOS = 400;
+  const RUIDO_FASE_ACUM = (function () {
+    const xs = [];
+    for (let i = 0; i <= RF_PASOS; i++) xs.push(Math.pow(10, RF_LOG_MIN + ((RF_LOG_MAX - RF_LOG_MIN) * i) / RF_PASOS));
+    const acum = new Array(xs.length).fill(0);
+    for (let i = xs.length - 2; i >= 0; i--) {
+      const l1 = Math.pow(10, ruidoFaseDbcHz(xs[i]) / 10);
+      const l2 = Math.pow(10, ruidoFaseDbcHz(xs[i + 1]) / 10);
+      acum[i] = acum[i + 1] + 0.5 * (l1 + l2) * (xs[i + 1] - xs[i]);
+    }
+    return acum;
+  })();
+  function ruidoFaseAcumulado(x) {
+    const pos = ((Math.log10(Math.max(1, x)) - RF_LOG_MIN) / (RF_LOG_MAX - RF_LOG_MIN)) * RF_PASOS;
+    if (pos >= RF_PASOS) return 0;
+    const i = Math.floor(pos);
+    const k = pos - i;
+    return RUIDO_FASE_ACUM[i] * (1 - k) + RUIDO_FASE_ACUM[i + 1] * k;
+  }
+
+  function atenuacion(estado) {
+    return Math.max(0, Number(estado && estado.atenuacionDb) || 0);
+  }
+
+  // Ruido propio del analizador (DANL) en dBm/Hz en fHz, segun atenuador y preamplificador.
+  // Sin fHz se usa la frecuencia central.
+  function danlDbmHz(estado, fHz) {
+    const f = Number.isFinite(fHz) ? fHz : (Number(estado.frecuenciaCentroGhz) || 1) * 1e9;
+    const tabla = estado.preamp ? DANL_TIPICO.con : DANL_TIPICO.sin;
+    let base = tabla[tabla.length - 1][1];
+    for (let i = 0; i < tabla.length; i++) if (f < tabla[i][0]) { base = tabla[i][1]; break; }
+    return base + atenuacion(estado);
+  }
+
+  // Nivel de entrada (dBm) con el que el analizador comprime 1 dB
+  function p1dbEntradaDbm(estado) {
+    return P1DB_MEZCLADOR_DBM - (estado.preamp ? P1DB_BAJADA_PREAMP_DB : 0) + atenuacion(estado);
+  }
+  // Compresion de ganancia (dB) para una potencia total de entrada; 1 dB justo en P1dB
+  function compresionDb(totalDbm, estado) {
+    return 10 * Math.log10(1 + 0.2589 * Math.pow(10, (totalDbm - p1dbEntradaDbm(estado)) / 10));
+  }
+
+  // Lo que ve la pantalla: los emisores mas los productos que genera el propio analizador
+  // (armonicos H2/H3, intermodulacion de 3.er orden, regeneracion espectral de señales anchas),
+  // todo comprimido segun la potencia total de entrada, y las portadoras cuyo ruido de fase cuenta.
+  function conDistorsionPropia(esc, estado) {
+    const att = atenuacion(estado);
+    const pre = !!estado.preamp;
+    const activos = esc.emisores.filter((em) => !em.apagado && em.fcHz > 0);
+    if (!activos.length) return esc;
+    const totalDbm = mwADbm(activos.reduce((s, em) => s + dbmAMw(em.potenciaDbm), 0));
+    const comp = compresionDb(totalDbm, estado);
+    // Solo las señales fuertes en el mezclador (> -60 dBm) generan productos apreciables
+    const fuertes = activos.filter((em) => em.potenciaDbm - att > -60)
+      .sort((a, b) => b.potenciaDbm - a.potenciaDbm).slice(0, 6);
+    const extra = [];
+    const producto = (nombre, fcHz, anchoHz, potenciaDbm, cw) => {
+      if (fcHz <= 0 || potenciaDbm < -200) return;
+      extra.push({ nombre, origen: 'Analizador', propio: true, tipo: cw ? 'cw' : 'ruido', fcHz, anchoHz: cw ? 0 : anchoHz, potenciaDbm });
+    };
+    const ancho = (em) => (em.tipo === 'cw' ? 0 : Math.max(1, em.anchoHz || 0));
+    fuertes.forEach((a) => {
+      const toi = toiDbm(a.fcHz, pre) + att;
+      const shi = shiDbm(a.fcHz, pre) + att;
+      const cw = a.tipo === 'cw';
+      producto(`H2 analizador (${a.nombre})`, 2 * a.fcHz, 2 * ancho(a), 2 * a.potenciaDbm - shi, cw);
+      producto(`H3 analizador (${a.nombre})`, 3 * a.fcHz, 3 * ancho(a), 3 * a.potenciaDbm - 2 * toi - 9.5, cw);
+      fuertes.forEach((b) => {
+        if (b === a) return;
+        producto(`IM3 analizador (2·${a.nombre}-${b.nombre})`, 2 * a.fcHz - b.fcHz, 2 * ancho(a) + ancho(b),
+          2 * a.potenciaDbm + b.potenciaDbm - 2 * toi, cw && b.tipo === 'cw');
+      });
+    });
+    const emisores = esc.emisores.map((em) => {
+      if (em.apagado) return em;
+      const c = Object.assign({}, em, { potenciaDbm: em.potenciaDbm - comp });
+      // Regeneracion espectral de una señal ancha en el propio analizador: se suma a la del transmisor
+      if (em.tipo === 'banda' && fuertes.indexOf(em) >= 0) {
+        const propia = 2 * (em.potenciaDbm - toiDbm(em.fcHz, pre) - att);
+        const tx = typeof em.aclrDbc === 'number' ? Math.pow(10, em.aclrDbc / 10) : 0;
+        c.aclrDbc = 10 * Math.log10(tx + Math.pow(10, propia / 10));
+      }
+      return c;
+    });
+    extra.forEach((p) => { p.potenciaDbm -= comp; });
+    const todos = emisores.concat(extra);
+    // Ruido de fase del oscilador local alrededor de las portadoras fuertes
+    const ruidoFase = todos.filter((em) => !em.apagado && em.potenciaDbm > -80 && em.fcHz > 0)
+      .sort((a, b) => b.potenciaDbm - a.potenciaDbm).slice(0, 8)
+      .map((em) => ({ fcHz: em.fcHz, medio: em.tipo === 'cw' ? 0 : Math.max(1, em.anchoHz || 0) / 2, mw: dbmAMw(em.potenciaDbm) }));
+    return Object.assign({}, esc, { emisores: todos, ruidoFase, compresionDb: comp });
+  }
+
+  // Escenario tal como lo mide el analizador con sus ajustes actuales (instante t)
+  function escenarioMedido(estado, t) {
+    return conDistorsionPropia(escenarioEfectivo(null, t), estado);
+  }
+
+  // Indicadores de sobrecarga (manual: "overload information" en el diagrama).
+  //  rf: la potencia total de entrada comprime el mezclador (> P1dB - 3 dB, unos 0.5 dB)
+  //  if: una señal en pantalla (o a menos de 5 MHz) supera el nivel de referencia en mas de
+  //      MARGEN_AD_DB y satura el A/D: el RBW es digital, despues del convertidor, y por eso
+  //      puede haber sobrecarga con la traza dentro del diagrama (manual 5.1.2.2 y 5.1.4.3).
+  //      El margen del A/D no figura en la hoja de datos: 12 dB es una estimacion.
+  function sobrecarga(estado, inicioHz, finHz) {
+    const esc = escenarioEfectivo();
+    const activos = esc.emisores.filter((em) => !em.apagado && em.fcHz > 0);
+    const totalDbm = activos.length ? mwADbm(activos.reduce((s, em) => s + dbmAMw(em.potenciaDbm), 0)) : -Infinity;
+    const ref = Number(estado.referenciaDbm);
+    const margenHz = 5e6;
+    const enPantalla = activos.filter((em) => {
+      const medio = em.tipo === 'cw' ? 0 : (em.anchoHz || 0) / 2;
+      return em.fcHz + medio >= inicioHz - margenHz && em.fcHz - medio <= finHz + margenHz;
+    });
+    return {
+      rf: totalDbm > p1dbEntradaDbm(estado) - 3,
+      if: Number.isFinite(ref) && enPantalla.some((em) => em.potenciaDbm > ref + MARGEN_AD_DB),
+      totalDbm,
+      mezcladorDbm: totalDbm - atenuacion(estado),
+      compresionDb: Number.isFinite(totalDbm) ? compresionDb(totalDbm, estado) : 0
+    };
   }
 
   const parsearHz = U.parsearHz;
@@ -253,11 +436,11 @@
   // Barrido de espectro: n puntos entre inicioHz y finHz (dBm por punto)
   // Simula filtro RBW, ruido, filtro de video (VBW) y detector.
   function barrido(estado, inicioHz, finHz, n, semilla) {
-    const esc = escenarioEfectivo();
+    const esc = escenarioMedido(estado);
     const rnd = crearAleatorio(semilla);
     const rbw = Math.max(1, parsearHz(estado.rbw, 30e3));
     const vbw = Math.max(1, parsearHz(estado.vbw, 300e3));
-    const ruidoMw = dbmAMw(danlDbmHz(estado) + 10 * Math.log10(rbw * ENBW_GAUSS));
+    const ruidoRbw = (f) => dbmAMw(danlDbmHz(estado, f) + 10 * Math.log10(rbw * ENBW_GAUSS));
     const detector = estado.detector || 'Auto Peak';
     const paso = n > 1 ? (finHz - inicioHz) / (n - 1) : 0;
     // Submuestras por pixel para no perder señales estrechas entre pixeles
@@ -277,6 +460,7 @@
     const salida = new Array(n);
     for (let i = 0; i < n; i++) {
       const f0 = inicioHz + i * paso;
+      const ruidoMw = ruidoRbw(f0);
       let max = -Infinity;
       let min = Infinity;
       let suma = 0;
@@ -307,7 +491,7 @@
     const rnd = crearAleatorio(semilla);
     const rbw = Math.max(1, parsearHz(estado.rbw, 30e3));
     const vbw = Math.max(1, parsearHz(estado.vbw, 300e3));
-    const ruidoMw = dbmAMw(danlDbmHz(estado) + 10 * Math.log10(rbw * ENBW_GAUSS));
+    const ruidoMw = dbmAMw(danlDbmHz(estado, fHz) + 10 * Math.log10(rbw * ENBW_GAUSS));
     const mVideo = Math.max(1, Math.min(20, Math.round(rbw / vbw)));
     const swtS = Math.max(1e-6, (Number(estado.tiempoBarridoMs) || 100) / 1000);
     const fin = tiempoS();
@@ -315,7 +499,7 @@
     const salida = new Array(n);
     for (let i = 0; i < n; i++) {
       const t = inicio + (n > 1 ? (swtS * i) / (n - 1) : 0);
-      const p = potenciaEnRbw(fHz, rbw, escenarioEfectivo(null, t));
+      const p = potenciaEnRbw(fHz, rbw, escenarioMedido(estado, t));
       let s = 0;
       for (let k = 0; k < mVideo; k++) s += -Math.log(rnd());
       salida[i] = mwADbm(p.cw + (p.ruidosa + ruidoMw) * (s / mVideo));
@@ -459,6 +643,14 @@
     potenciaBanda,
     potenciaTotal,
     danlDbmHz,
+    // imperfecciones del analizador (hoja de datos)
+    escenarioMedido,
+    sobrecarga,
+    toiDbm,
+    shiDbm,
+    ruidoFaseDbcHz,
+    p1dbEntradaDbm,
+    compresionDb,
     parsearHz,
     ENBW_GAUSS,
     // redes y cable

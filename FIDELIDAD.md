@@ -1,0 +1,87 @@
+# Fidelidad del simulador frente al R&S FSH4 real
+
+Este simulador sirve para aprender a manejar el R&S FSH4. No reproduce el equipo por dentro: imita lo que se ve en la pantalla con un modelo de señal en JavaScript.
+
+Este documento separa tres cosas:
+- lo que sale de documentos de Rohde & Schwarz;
+- lo que es una estimación razonable;
+- lo que está simplificado.
+
+Fuentes:
+- **Manual**: *R&S FSH Operating Manual 1173.6275.12 - 39*. Teclas, menús, tablas de atenuación y comportamiento de las medidas.
+- **Hoja de datos**: *R&S FSH4/FSH8/FSH13/FSH20 Specifications, versión 15.01, julio 2013*. Cifras de ruido, distorsión y ruido de fase. Se usan los valores **típicos** cuando la hoja los da, y si no, el valor garantizado o nominal.
+
+El código de esta parte está en `js/senal.js`, sección "Imperfecciones del propio analizador". Las pruebas que lo vigilan están en `tests/prueba_fidelidad.js`.
+
+## 1. Cifras de la hoja de datos (reales)
+
+| Magnitud | Valor usado | Condiciones de la hoja |
+|---|---|---|
+| DANL sin preamplificador | −118 (< 100 kHz), −125 (0.1–1 MHz), −144 (1–10 MHz), **−146** (10 MHz–2 GHz), −143 (2–3.6 GHz) dBm/Hz | típico; 0 dB att, RBW 100 Hz, VBW 10 Hz, detector Sample, normalizado a 1 Hz |
+| DANL con preamplificador | −143 (0.1–1 MHz), −161 (1–10 MHz), **−165** (10 MHz–1 GHz), −163 (1–2 GHz), −159 (2–3.6 GHz) dBm/Hz | típico, mismas condiciones |
+| TOI sin preamplificador | +11 dBm (< 300 MHz), **+15 dBm** (300 MHz–3.6 GHz) | típico; 2 × −20 dBm, 0 dB att |
+| TOI con preamplificador | −15 dBm (< 300 MHz), −12 dBm (≥ 300 MHz) | garantizado (la hoja no da típico); 2 × −40 dBm |
+| SHI (2.º armónico) | +40 dBm (< 1.5 GHz), +30 dBm (1.5–3 GHz), +20 dBm (3–4 GHz); 0 dBm con preamplificador | nominal; 0 dB att |
+| Ruido de fase SSB | −105 dBc/Hz a 30 kHz, −110 a 100 kHz, −127 a 1 MHz | típico, portadora de 500 MHz |
+| Atenuador | 0–40 dB en pasos de 5 dB | también en el manual 5.2.2.5 |
+| Preamplificador | 20 dB | manual 5.2.2.6 |
+| RBW | 1 Hz – 3 MHz en secuencia 1-3, filtros gaussianos | — |
+
+La tabla de atenuación automática frente al nivel de referencia sale del manual (5.2.2.5). Tiene cuatro columnas: Low Noise y Low Distortion, cada una con y sin preamplificador. Está en `js/menus.js` (`tablaAtenuacion`).
+
+Cómo se usan las cifras:
+- **DANL**: el atenuador suma su valor al ruido dB a dB.
+- **TOI y SHI**: se refieren a la entrada con 0 dB de atenuación. Cada dB de atenuación los sube 1 dB. Por eso, al añadir 10 dB de atenuación, la señal se ve igual y el IM3 propio baja 20 dB. Es la prueba clásica para saber si un producto lo genera el analizador.
+
+## 2. Estimaciones (no están en la hoja de datos)
+
+| Magnitud | Valor | Por qué |
+|---|---|---|
+| Compresión de 1 dB | +3 dBm en el mezclador (entrada − atenuación); con preamplificador, 27 dB menos (lo mismo que baja el TOI) | Regla habitual: P1dB unos 10–12 dB por debajo del TOI |
+| Forma de la compresión | 10·log₁₀(1 + 0.259·10^((P−P1dB)/10)): 1 dB justo en P1dB y unos 0.1 dB 10 dB por debajo | Curva suave, como la de un mezclador real |
+| Ruido de fase a 1 kHz, 10 kHz y 10 MHz | −88, −100 y −135 dBc/Hz | Extrapolación de los tres puntos de la hoja |
+| Ruido de fase frente a la frecuencia | Igual en toda la banda | La hoja solo lo da a 500 MHz |
+| IF OVLD | Aparece si una señal en pantalla (o a menos de 5 MHz) supera el nivel de referencia en más de **12 dB** | El manual explica que el A/D se puede saturar con la traza dentro del diagrama, porque el RBW es digital. El margen real no está publicado. |
+| RF OVLD | Aparece si la potencia total de entrada está a menos de 3 dB de P1dB (unos 0.5 dB de compresión) | — |
+| H3 propio | 3·P − 2·TOI − 9.5 dB | Relación teórica entre el 3.er armónico y el IM3 de dos tonos |
+| Regeneración espectral propia de una señal ancha | 2·(P − TOI) dBc en el canal adyacente, sumada a la del transmisor | Aproximación de primer orden. Con −3.7 dBm de WCDMA y 0 dB de atenuación da unos −37 dBc; con 10 dB, unos −57 dBc |
+
+## 3. Simplificaciones del modelo
+
+**Detector y promediado**
+- El filtro de vídeo y el modo Average promedian en potencia lineal. El equipo real, en escala logarítmica, promedia en dB y lee el ruido unos 2.5 dB más bajo.
+- Para que la cifra de la hoja coincida con lo que se ve, el ruido del simulador está ajustado a la cifra **mostrada** de la hoja.
+
+**Señales**
+- Las señales moduladas se modelan como bandas de densidad plana, con escalones de fuga a los canales adyacentes. No hay símbolos ni modulación real.
+- Las métricas de DigMod (EVM, códigos) se calculan con fórmulas a partir de la relación señal/ruido e interferencia.
+
+**Distorsión propia del analizador**
+- Solo la generan las 6 señales más fuertes que llegan al mezclador con más de −60 dBm.
+- Se calculan H2, H3 e IM3 (2f₁−f₂). No hay productos de orden superior ni IM2.
+- Las respuestas imagen, las frecuencias intermedias y los espurios residuales de la hoja (< −60 dBc, < −90 dBm) **no se simulan**.
+
+**Ruido de fase**
+- Se aplica a las 8 portadoras más fuertes de más de −80 dBm.
+- Solo cuenta a más de 1 RBW de la portadora; dentro de ese margen domina la forma del filtro.
+- En las señales anchas se usa la convolución del canal con la curva de ruido de fase.
+
+**Incertidumbres de nivel**
+- No se simulan la respuesta en frecuencia (< 1 dB) ni la incertidumbre del atenuador (< 0.3 dB): todos los niveles son exactos.
+
+**Avisos de sobrecarga**
+- Solo se muestran en el modo Spectrum.
+- El texto del equipo real puede ser distinto: el manual solo dice que la zona de "overload information" está en el diagrama.
+
+**Medidor de potencia**
+- El modo Power Meter usa el mismo DANL, pero no la distorsión ni la compresión del analizador.
+
+**Otros modos**
+- Network Analyzer, DTF, Receiver, Interference Analyzer y Maps tienen sus propios modelos simplificados. Su exactitud frente a la hoja de datos no se ha contrastado.
+
+## 4. Qué se aprende con esto
+
+- **Ruido frente a distorsión**: con poca atenuación aparecen productos propios (IM3, armónicos, regeneración espectral); con mucha, sube el suelo de ruido. El mejor ACLR sale de equilibrar los dos. Con la portadora WCDMA de −3.7 dBm, eso pasa con Ref Level −10 dBm (10 dB de atenuación).
+- **Prueba del atenuador**: si al subir la atenuación un producto baja más que la señal, lo genera el analizador. Si baja lo mismo, viene del equipo medido.
+- **Preamplificador**: baja el DANL unos 19 dB, pero el TOI cae 27 dB. Úsalo solo con señales débiles.
+- **Sobrecarga**: RF OVLD significa que hay que subir la atenuación. IF OVLD significa que hay que subir el nivel de referencia, aunque la traza quepa en pantalla.

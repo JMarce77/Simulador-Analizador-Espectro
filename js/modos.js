@@ -582,7 +582,7 @@
     const senal = S().potenciaBanda(f - bw / 2, f + bw / 2);
     const nivelPrevio = S().mwADbm(senal);
     const att = cfg.rfAtt === 'Man 0 dB' ? 0 : (nivelPrevio > -20 ? 10 : 0);
-    const ruido = S().dbmAMw(S().danlDbmHz({ atenuacionDb: att, preamp: !!estado.preamp }) + 10 * log10(bw));
+    const ruido = S().dbmAMw(S().danlDbmHz({ atenuacionDb: att, preamp: !!estado.preamp }, f) + 10 * log10(bw));
     const rnd = aleatorio(91);
     // Fluctuacion estadistica: 1/sqrt(BW * T) sobre la parte de ruido; la portadora apenas varia
     const k = 1 / Math.sqrt(Math.max(1, bw * cfg.tiempoMs / 1000));
@@ -641,7 +641,7 @@
   // Average = media de la envolvente, Quasi Peak = aproximacion entre Average y Peak.
   function nivelRx(estado, fHz, rbwHz, detector, tiempoMs, rnd) {
     const p = S().potenciaEnRbw(fHz, rbwHz);
-    const ruido = S().dbmAMw(S().danlDbmHz(estado) + 10 * log10(rbwHz * S().ENBW_GAUSS));
+    const ruido = S().dbmAMw(S().danlDbmHz(estado, fHz) + 10 * log10(rbwHz * S().ENBW_GAUSS));
     const n = acotar(Math.round((tiempoMs / 1000) * rbwHz), 1, 300);
     let max = 0;
     let suma = 0;
@@ -849,7 +849,7 @@
     const em = candidatos[0];
     const bw = em && em.anchoHz ? em.anchoHz : info.bwMhz * 1e6;
     const total = S().potenciaBanda(f - bw / 2, f + bw / 2);
-    const ruido = S().dbmAMw(S().danlDbmHz(estado) + 10 * log10(bw));
+    const ruido = S().dbmAMw(S().danlDbmHz(estado, f) + 10 * log10(bw));
     const base = { info: info, cfg: cfg, f: f, bw: bw, potenciaCanal: S().mwADbm(total + ruido) };
     if (!em) return Object.assign(base, { sync: false });
     const propia = S().potenciaBanda(f - bw / 2, f + bw / 2, { emisores: [em] });

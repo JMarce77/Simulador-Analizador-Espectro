@@ -15,6 +15,11 @@
     A.traza();
     return Med().resultado();
   }
+  // Ref Level -10 dBm para la portadora de -3.7 dBm: 10 dB de atenuacion, el punto en que el ruido
+  // propio y la distorsion del mezclador quedan equilibrados (ver prueba_fidelidad.js)
+  function refCero() {
+    A.tecla('btn-ampt'); A.teclear('10', 'GHz/-dBm');
+  }
   const bannerTexto = () => ['.power-label', '.power-pill', '.power-unit', '.ch-bw-info']
     .map((s) => document.querySelector(s).textContent).join(' ');
 
@@ -68,6 +73,7 @@
   });
 
   prueba('ACLR: canal y adyacentes de WCDMA, y comprobacion de limites', () => {
+    refCero();
     const r = medir('ACLR');
     igual(E().rbw, '30 kHz', 'RBW <= Ch BW / 40');
     entre(E().spanMhz, 25, 27.5, 'span que cubre Adj y Alt1');
@@ -100,6 +106,7 @@
   });
 
   prueba('Spectrum Emission Mask: pasa con la portadora sana y falla con fuga', () => {
+    refCero();
     const r = medir('Spectrum Emission Mask');
     esperar(r.completo, 'la mascara cabe en el span');
     esperar(r.pasa, 'pasa: ' + r.tramos.map((t) => t.peor && t.peor.delta.toFixed(1)).join(', '));

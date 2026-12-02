@@ -263,6 +263,17 @@
     ctx.restore();
   }
 
+  // Texto del aviso de sobrecarga: 'RF OVLD' (mezclador comprimido) o 'IF OVLD' (señal por encima
+  // del nivel de referencia), o null. Solo en el modo Spectrum, que es el que usa el modelo de señal.
+  function indicadorSobrecarga(estado) {
+    if (!global.FSH4Senal || (estado.modo || 'SPECTRUM') !== 'SPECTRUM') return null;
+    const r = rangoFisicoHz(estado);
+    const s = global.FSH4Senal.sobrecarga(estado, r.inicio, r.fin);
+    if (s.rf) return 'RF OVLD';
+    if (s.if) return 'IF OVLD';
+    return null;
+  }
+
   function dibujarPantalla() {
     const canvas = document.getElementById('spectrumCanvas');
     const container = document.getElementById('grid-container');
@@ -751,6 +762,21 @@
       }
     }
     } // fin de la pantalla de traza (modos sin pantalla propia)
+
+    // Aviso de sobrecarga en el diagrama (solo en el analizador de espectro)
+    const ovl = indicadorSobrecarga(estado);
+    if (ovl) {
+      ctx.save();
+      ctx.font = 'bold 7.2px Arial, sans-serif';
+      const anchoOvl = ctx.measureText(ovl).width + 8;
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.95)';
+      ctx.fillRect(padLeft + 3, padTop + 3, anchoOvl, 10.5);
+      ctx.fillStyle = '#fee2e2';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(ovl, padLeft + 7, padTop + 8.4);
+      ctx.restore();
+    }
 
     if (estado.estadoBarridoTexto || estado.modoBarrido === 'Single') {
       const badge = estado.estadoBarridoTexto || 'Single Sweep (Hold)';
@@ -1282,6 +1308,7 @@
   global.FSH4Grafica = {
     renderizar: renderSpectrumDisplay,
     descargarCapturaPng: descargarCapturaPng,
+    indicadorSobrecarga: indicadorSobrecarga,
     obtenerPicoIndice: function () {
       const estado = global.FSH4Estado ? global.FSH4Estado.obtener() : {
         referenciaDbm: -15.0,
