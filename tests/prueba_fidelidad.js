@@ -66,6 +66,42 @@
     cerca(mediaDbm(A.traza(), 0, 630) - bn, -165, 0.7, 'DANL con preamp (dBm/Hz)');
   });
 
+  prueba('Detectores sobre ruido (manual 5.2.5.2): RMS estable con SWT largo, Max/Min Peak se separan, Auto Peak muestra ambos', () => {
+    const t = tono(900e6, -30);
+    t.apagado = true;
+    G().notificarCambio();
+    A.tecla('btn-freq'); A.teclear('900', 'MHz/dBm');
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    ajustar({ rbw: '100 kHz', vbw: '100 kHz', autoTiempoBarrido: false, tiempoBarridoMs: 20 });
+    attManual(0);
+    const esperado = -146 + 10 * Math.log10(100e3 * S().ENBW_GAUSS);
+    const stats = (tr) => {
+      const m = tr.reduce((a, v) => a + v, 0) / tr.length;
+      return { media: m, desv: Math.sqrt(tr.reduce((a, v) => a + (v - m) * (v - m), 0) / tr.length), pot: mediaDbm(tr, 0, tr.length - 1) };
+    };
+    const con = (det) => { A.tecla('btn-trace'); A.sk(1); A.elegir(det); igual(E().detector, det, 'detector'); return stats(A.traza()); };
+    // SWT 20 ms: unas 3 muestras de ruido por pixel
+    const rms = con('RMS'), max = con('Max Peak'), min = con('Min Peak'), sam = con('Sample');
+    cerca(rms.pot, esperado, 0.5, 'RMS da la potencia del ruido');
+    entre(max.media - rms.media, 2, 5, 'Max Peak por encima de RMS (dB)');
+    entre(rms.media - min.media, 3, 8, 'Min Peak por debajo de RMS (dB)');
+    esperar(sam.desv > rms.desv, 'Sample fluctua mas que RMS: ' + sam.desv.toFixed(2) + ' / ' + rms.desv.toFixed(2));
+    // Auto Peak: la traza es el maximo y la grafica guarda el minimo para dibujar el ancho
+    con('Auto Peak');
+    const crudo = S().barrido(E(), 895e6, 905e6, 631, 7);
+    esperar(Array.isArray(crudo.minimos), 'Auto Peak devuelve los minimos');
+    const ancho = crudo.reduce((a, v, i) => a + v - crudo.minimos[i], 0) / 631;
+    entre(ancho, 4, 12, 'ancho medio de la traza con Auto Peak (dB)');
+    // SWT 2 s: unas 300 muestras por pixel; RMS casi plano, Max y Min muy separados
+    ajustar({ tiempoBarridoMs: 2000 });
+    const rmsL = con('RMS'), maxL = con('Max Peak'), minL = con('Min Peak');
+    cerca(rmsL.pot, esperado, 0.3, 'RMS con SWT largo');
+    esperar(rmsL.desv < 0.4, 'RMS estable con SWT largo: ' + rmsL.desv.toFixed(2) + ' dB');
+    esperar(rms.desv > 3 * rmsL.desv, 'RMS mas estable al subir el SWT');
+    entre(maxL.media - rmsL.media, 7, 9, 'Max Peak: unos +8 dB con 300 muestras');
+    esperar(rmsL.media - minL.media > 20, 'Min Peak suprime el ruido');
+  });
+
   prueba('Ruido de fase: -110 dBc/Hz a 100 kHz de un tono de 0 dBm', () => {
     tono(1e9, 0);
     cerca(S().ruidoFaseDbcHz(30e3), -105, 0.01, 'a 30 kHz');

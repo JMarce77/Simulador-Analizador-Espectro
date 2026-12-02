@@ -549,19 +549,31 @@
     const partido = partirRafagas(estado, rbw, inicioHz - Math.abs(paso) / 2, finHz + Math.abs(paso) / 2,
       dbmAMw(danlMinimoDbmHz(estado) + bnDb), (em) => Number(em.intermitente.periodoS) < swtS);
     const tInicio = tiempoS() - swtS;
-    // Submuestras por pixel para no perder señales estrechas entre pixeles
-    const nSub = Math.max(1, Math.min(12, Math.ceil(Math.abs(paso) / (rbw / 2))));
-    const nMuestras = Math.max(nSub, 4);
-    // Filtro de video: VBW < RBW promedia el ruido
-    const mVideo = Math.max(1, Math.min(20, Math.round(rbw / vbw)));
-
-    function exponencialPromediada() {
-      let s = 0;
-      for (let k = 0; k < mVideo; k++) s += -Math.log(rnd());
-      return s / mVideo;
-    }
+    // Submuestras en frecuencia por pixel para no perder señales estrechas entre pixeles
+    // (al menos 4: el pico de un tono no se pierde aunque caiga entre dos pixeles)
+    const nSub = Math.max(4, Math.min(12, Math.ceil(Math.abs(paso) / (rbw / 2))));
+    // Muestras de ruido independientes que el detector combina en un pixel (manual 5.2.5.2):
+    // el barrido pasa SWT/631 en cada pixel y el ruido de la FI cambia cada ~1/RBW, asi que
+    // hay unas SWT·RBW/631. Por eso RMS se estabiliza al subir el SWT y Max/Min Peak se separan.
+    // Con VBW < RBW el filtro de video promedia antes: muestras de video de RBW/VBW
+    // exponenciales, independientes cada ~1/VBW.
+    const tPixelS = swtS / Math.max(1, n);
+    const mVideo = Math.max(1, rbw / vbw);
+    const nVideo = Math.max(1, tPixelS * Math.min(rbw, vbw)) / nSub;     // por submuestra
+    const AUTO = detector === 'Auto Peak';
+    const MAX = AUTO || detector === 'Max Peak' || detector === 'Quasi Peak';
+    const MIN = detector === 'Min Peak';
+    const SAMPLE = detector === 'Sample';
+    const mitad = Math.floor(nSub / 2);
+    // Ruido (media 1) que ve cada detector sobre nVideo muestras de video:
+    //   max -> cuantil u^(1/N); min -> 1-(1-u)^(1/N); RMS -> Gamma(N·m)/(N·m); sample -> una muestra
+    const ruidoMax = () => cuantilGammaMedia1(mVideo, Math.pow(rnd(), 1 / Math.max(1, nVideo)));
+    const ruidoMin = () => cuantilGammaMedia1(mVideo, 1 - Math.pow(1 - rnd(), 1 / Math.max(1, nVideo)));
+    const ruidoRms = () => cuantilGammaMedia1(mVideo * Math.max(1, nVideo), rnd());
+    const ruidoSample = () => cuantilGammaMedia1(mVideo, rnd());
 
     const salida = new Array(n);
+    const minimos = AUTO ? new Array(n) : null;
     for (let i = 0; i < n; i++) {
       const f0 = inicioHz + i * paso;
       const ruidoMw = ruidoRbw(f0);
@@ -569,24 +581,53 @@
       let max = -Infinity;
       let min = Infinity;
       let suma = 0;
-      let muestraCentral = 0;
-      for (let k = 0; k < nMuestras; k++) {
-        const fk = nMuestras === 1 ? f0 : f0 + paso * ((k + 0.5) / nMuestras - 0.5);
+      for (let k = 0; k < nSub; k++) {
+        if (SAMPLE && k !== mitad) continue;
+        const fk = nSub === 1 ? f0 : f0 + paso * ((k + 0.5) / nSub - 0.5);
         const p = partido.potencia(fk, activas);
-        const v = p.cw + (p.ruidosa + ruidoMw) * exponencialPromediada();
-        if (v > max) max = v;
-        if (v < min) min = v;
-        suma += v;
-        if (k === Math.floor(nMuestras / 2)) muestraCentral = v;
+        const fluct = p.ruidosa + ruidoMw;
+        if (MAX) max = Math.max(max, p.cw + fluct * ruidoMax());
+        if (MIN || AUTO) min = Math.min(min, p.cw + fluct * ruidoMin());
+        if (SAMPLE) suma = p.cw + fluct * ruidoSample();
+        else if (!MAX && !MIN) suma += (p.cw + fluct * ruidoRms()) / nSub;  // RMS y Average
       }
-      let valor;
-      if (detector === 'Max Peak' || detector === 'Auto Peak' || detector === 'Quasi Peak') valor = max;
-      else if (detector === 'Min Peak') valor = min;
-      else if (detector === 'Sample') valor = muestraCentral;
-      else valor = suma / nMuestras; // RMS y Average
-      salida[i] = mwADbm(valor);
+      salida[i] = mwADbm(MAX ? max : MIN ? min : suma);
+      if (AUTO) minimos[i] = mwADbm(min);
     }
+    // Auto Peak muestra el maximo y el minimo de cada pixel: la traza (y los marcadores)
+    // usan el maximo; el minimo va aparte para dibujar el ancho del ruido.
+    if (AUTO) salida.minimos = minimos;
     return salida;
+  }
+
+  // Cuantil p de Gamma(a)/a (media 1): ruido en potencia promediado sobre a muestras.
+  // a = 1 es la exponencial exacta; si no, aproximacion de Wilson-Hilferty.
+  function cuantilGammaMedia1(a, p) {
+    const q = Math.min(1 - 1e-12, Math.max(1e-12, p));
+    if (a <= 1.0001) return -Math.log(1 - q);
+    const c = 1 / (9 * a);
+    const v = 1 - c + normalInversa(q) * Math.sqrt(c);
+    return v > 0 ? v * v * v : 0;
+  }
+
+  // Inversa de la normal estandar (Acklam, error < 1.2e-9)
+  function normalInversa(p) {
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const pl = 0.02425;
+    if (p < pl) {
+      const q = Math.sqrt(-2 * Math.log(p));
+      return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+    }
+    if (p > 1 - pl) {
+      const q = Math.sqrt(-2 * Math.log(1 - p));
+      return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+    }
+    const q = p - 0.5;
+    const r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
   }
 
   // Separa del escenario los emisores con rafagas que elige `elegir` (em -> bool): el resto se

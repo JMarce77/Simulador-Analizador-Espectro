@@ -81,8 +81,12 @@
     entre(E().spanMhz, 25, 27.5, 'span que cubre Adj y Alt1');
     cerca(r.totalDbm, -3.7, 0.5, 'potencia del canal (dBm)');
     igual(r.adj.length, 2, 'Adj y Alt1');
-    cerca(r.adj[0].inf.dbc, -45, 1.5, 'Adj inferior (dBc)');
-    cerca(r.adj[0].sup.dbc, -45, 1.5, 'Adj superior (dBc)');
+    // La fuga del modelo ocupa 3.84 MHz pegados al borde del canal (1.92..5.76 MHz) y el canal
+    // adyacente esta en 3.08..6.92 MHz: solapan un 70 % (mas un poco del 2.o escalon, -15 dB),
+    // asi que el ACLR medido es unos 1.5 dB mejor que el aclrDbc del emisor.
+    const solape = 10 * Math.log10((5.76 - 3.08) / 3.84 + ((6.92 - 5.76) / 3.84) * Math.pow(10, -1.5));
+    cerca(r.adj[0].inf.dbc, -45 + solape, 1, 'Adj inferior (dBc)');
+    cerca(r.adj[0].sup.dbc, -45 + solape, 1, 'Adj superior (dBc)');
     esperar(r.adj[1].sup.dbc < -55, 'Alt1 por debajo de -55 dBc: ' + r.adj[1].sup.dbc);
     // Check Channel Limits: pasa con la portadora sana...
     A.sk(3); A.elegir('Check Channel Limits');
@@ -92,7 +96,7 @@
     G().notificarCambio();
     A.traza();
     const r2 = Med().resultado();
-    cerca(r2.adj[0].sup.dbc, -35, 1.5, 'Adj con mas fuga');
+    cerca(r2.adj[0].sup.dbc, -35 + solape, 1, 'Adj con mas fuga');
     esperar(!r2.pasa, 'falla el limite de -45 dBc');
     esperar(/FAIL/.test(bannerTexto()), 'barra con FAIL: ' + bannerTexto());
   });

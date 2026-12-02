@@ -49,6 +49,13 @@ Cómo se usan las cifras:
 ## 3. Simplificaciones del modelo
 
 **Detector y promediado**
+- Cada píxel combina unas SWT·RBW/631 muestras de ruido independientes (el barrido pasa SWT/631 en cada píxel y el ruido de la FI cambia cada ~1/RBW). Con VBW < RBW, el filtro de vídeo promedia antes, en muestras de vídeo independientes cada ~1/VBW. Mínimo, 4 muestras por píxel.
+- Los detectores se calculan con la estadística exacta de esas muestras, sin generarlas una a una:
+  - RMS: potencia media; más estable cuanto más largo es el SWT (manual 5.2.5.2).
+  - Max Peak y Min Peak: máximo y mínimo; se separan de RMS al crecer el número de muestras (unos +8 dB y −25 dB con 300).
+  - Sample: una sola muestra.
+  - Auto Peak: dibuja el máximo y el mínimo de cada píxel unidos en zigzag. Los marcadores leen el máximo.
+- No se simulan el detector Quasi Peak (se trata como Max Peak) ni la diferencia entre RMS y Average.
 - El filtro de vídeo y el modo Average promedian en potencia lineal. El equipo real, en escala logarítmica, promedia en dB y lee el ruido unos 2.5 dB más bajo.
 - Para que la cifra de la hoja coincida con lo que se ve, el ruido del simulador está ajustado a la cifra **mostrada** de la hoja.
 

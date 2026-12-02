@@ -106,6 +106,11 @@
       acumular(modoTraza, cache.crudo);
     }
 
+    // Auto Peak: minimo de cada pixel del ultimo barrido, para dibujar el ancho del ruido.
+    // Solo en Clear/Write (con Max Hold, Average... la traza acumulada es una sola linea).
+    cache.minimos = modoTraza === 'Clear/Write' && cache.crudo && Array.isArray(cache.crudo.minimos)
+      ? cache.crudo.minimos : null;
+
     let resultado = cache.traza.slice();
 
     if (Array.isArray(estado.trazaMemoria) && estado.trazaMemoria.length === resultado.length) {
@@ -479,8 +484,16 @@
     const tracePoints = nivelesDb.length;
     const coords = nivelesACoords(nivelesDb);
 
-    dibujarLineaTraza(ctx, coords, '#fde047', 2.1, 0.22);
-    dibujarLineaTraza(ctx, coords, '#fde047', 1.05, 1.0);
+    // Auto Peak (manual 5.2.5.2): en cada pixel se ven el maximo y el minimo, unidos en zigzag;
+    // con ruido la traza se ensancha tanto como fluctua la señal.
+    const minimos = cache.minimos && cache.minimos.length === tracePoints &&
+      (!estado.traceMath || estado.traceMath === 'Off') && estado.modoTraza !== 'View'
+      ? nivelesACoords(cache.minimos) : null;
+    const trazo = minimos
+      ? coords.reduce((acc, c, i) => { acc.push(c, { x: c.x, y: minimos[i].y }); return acc; }, [])
+      : coords;
+    dibujarLineaTraza(ctx, trazo, '#fde047', 2.1, 0.22);
+    dibujarLineaTraza(ctx, trazo, '#fde047', 1.05, 1.0);
 
     // Limit lines (manual 5.2.8): lineas rojas; la traza se pinta de rojo donde viola el limite
     const chequeo = comprobarLimites(estado, nivelesDb);
