@@ -321,7 +321,10 @@
       : obtenerListaMarcadores(estado).filter((m) => estado.verListaMarcadores !== false || m.id <= 2);
     const FILA_LISTA = 10;
     const altoLista = marcadoresEnLista.length ? Math.ceil(marcadoresEnLista.length / 2) * FILA_LISTA + 3 : 0;
-    const padTop = 7 + altoLista;
+    // Tabla de resultados de la medida activa (ACLR, SEM, armonicos), debajo de la lista de marcadores
+    const Med = global.FSH4Medidas;
+    const altoMedida = Med && !(fuente && typeof fuente.dibujar === 'function') ? Med.altoTabla(estado) : 0;
+    const padTop = 7 + altoLista + altoMedida;
     const padBottom = 15;
     const plotW = w - padLeft - padRight;
     const plotH = h - padTop - padBottom;
@@ -549,6 +552,20 @@
       ctx.lineTo(padLeft + plotW - 1, trigY);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Lineas, mascara y tabla de la medida activa (js/medidas.js)
+    if (Med) {
+      const rf = rangoFisicoHz(estado);
+      Med.dibujar(ctx, {
+        w, padLeft, padTop, plotW, plotH, tablaY: 1 + altoLista, tablaH: altoMedida,
+        xDeHz: (fHz) => padLeft + ((fHz - rf.inicio) / Math.max(1, rf.fin - rf.inicio)) * plotW,
+        yDeNivel: (nivel, acotado) => {
+          const normY = (refDbm - nivel) / rangoTotalDb;
+          if (!acotado && (normY < 0 || normY > 1)) return null;
+          return padTop + Math.max(0, Math.min(1, normY)) * plotH;
+        }
+      }, estado, nivelesDb);
     }
 
     const listaMarcadores = obtenerListaMarcadores(estado);
@@ -1242,6 +1259,8 @@
         if (!barridoPausado && est && est.encendido !== false && est.modoBarrido !== 'Single' && est.modoTraza !== 'View') {
           semillaBarrido = (semillaBarrido + 1) % 100000;
           renderSpectrumDisplay();
+          // Los resultados numericos (Power, Occ BW, Tx Power, THD...) siguen a cada barrido
+          if (global.FSH4Menus && typeof global.FSH4Menus.refrescar === 'function') global.FSH4Menus.refrescar();
           // Pitido en cada barrido que viola un limite (manual 5.2.8.2)
           if (est.limiteResultado === 'Fail' && est.audioBeep !== false && global.FSH4Audio &&
               typeof global.FSH4Audio.pitidoLimite === 'function') {

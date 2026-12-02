@@ -394,3 +394,9 @@ canvas#spectrumCanvas {
   border-color: #fb7185;
   color: #ffffff;
 }
+
+/* Barra de resultado de las medidas: SEM FAIL en rojo */
+.ch-bw-info.alerta {
+  color: #fca5a5;
+  font-weight: 700;
+}

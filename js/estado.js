@@ -51,6 +51,17 @@
     verListaMarcadores: true,  // View List (manual 5.2.6.2)
     spanAnteriorMhz: null,     // span y centro antes de Full Span, para Last Span (manual 5.2.1.5)
     centroAnteriorGhz: null,
+    spanCero: false,           // Zero Span: dominio del tiempo en la frecuencia central (manual 5.2.1.5)
+    // Medidas de Spectrum (js/medidas.js, manual 5.1)
+    obwPct: 99,                // Occupied BW: % de potencia (manual 5.1.3.4)
+    aclrTx: 1,                 // ACLR: canales de transmision (manual 5.1.5.2)
+    aclrAdj: 2,                // ACLR: canales adyacentes / alternos a cada lado
+    aclrEspMhz: 5,             // ACLR: separacion entre centros de canal (manual 5.1.5.2)
+    semLista: true,            // SEM: tabla de resultados (View List, manual 5.1.6.3)
+    aclrRelativo: true,        // ACLR: Power Display relativo (dBc) o absoluto (manual 5.1.5.4)
+    aclrLimites: false,        // ACLR: Check Channel Limits (manual 5.1.5.6)
+    harmN: 2,                  // Harmonic Distortion: numero de armonicos, 2 a 6 (manual 5.1.7.1)
+    spgmHold: false,           // Spectrogram: Hold (manual 5.1.11.1)
     busquedaLimitesOn: false,  // Search Limits (manual 5.2.6.7)
     busquedaInfGhz: null,      // null = inicio del span
     busquedaSupGhz: null,      // null = fin del span

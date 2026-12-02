@@ -60,7 +60,7 @@
     'autoTiempoBarrido', 'modoBarrido', 'modoTraza', 'marcadores', 'marcadorActivoId', 'mostrarLimitesCanal', 'vistaFrecuencia',
     'freqOffsetMhz', 'limiteSupDbm', 'limiteInfDbm', 'displayLineActiva', 'displayLineDbm', 'trazaMemoria', 'mostrarMemoria',
     'traceMath', 'mostrarTrace2', 'ultimaTrazaCapturada', 'unidadPotencia', 'ndbActivo', 'funcNoiseId', 'funcCountId', 'busquedaLimitesOn',
-    'preamp', 'attModo', 'atenuacionDb', 'atenuacionManual'
+    'preamp', 'attModo', 'atenuacionDb', 'atenuacionManual', 'spanCero'
   ];
 
   const BASE_COMUN = {
@@ -68,7 +68,8 @@
     traceMath: 'Off', mostrarTrace2: false, ultimaTrazaCapturada: null, limiteSupDbm: null, limiteInfDbm: null,
     displayLineActiva: false, freqOffsetMhz: 0, vistaFrecuencia: 'center', refPosicion: 10, unidadEje: 'dBm',
     estandarActivo: '', mostrarLimitesCanal: false, modoBarrido: 'Continuous', ndbActivo: false, funcNoiseId: null,
-    funcCountId: null, busquedaLimitesOn: false, preamp: false, attModo: 'Auto Low Distortion', atenuacionManual: false
+    funcCountId: null, busquedaLimitesOn: false, preamp: false, attModo: 'Auto Low Distortion', atenuacionManual: false,
+    spanCero: false
   };
 
   const DEF_COMUNES = {
@@ -126,9 +127,7 @@
     return modoDe(estado) !== 'SPECTRUM';
   }
 
-  // Historial del espectrograma (no se guarda en datasets)
-  let historialIA = [];
-  let ultimaSemillaIA = -1;
+  // El espectrograma del IA tiene su propio historial (ver crearEspectrograma)
 
   function activar(modo, extraCfg) {
     const est = E().obtener();
@@ -145,8 +144,7 @@
       const info = INFO_DM[aj.DIGMOD.cfg.estandar] || INFO_DM['3GPP WCDMA BTS'];
       E().actualizar({ estandarActivo: aj.DIGMOD.cfg.estandar, anchoCanalMhz: info.bwMhz });
     }
-    historialIA = [];
-    ultimaSemillaIA = -1;
+    espectrogramaIA.limpiar();
     if (G()) G().reiniciarTrazas();
     M().aplicarMenu(M().menuRaiz(E().obtener()));
   }
@@ -155,8 +153,7 @@
   function reiniciar() {
     if (!E()) return;
     E().actualizar({ modo: 'SPECTRUM', ajustesModos: null });
-    historialIA = [];
-    ultimaSemillaIA = -1;
+    espectrogramaIA.limpiar();
   }
 
   function menuRaiz(estado) {
@@ -735,49 +732,69 @@
     return `rgb(${c[0]},${c[1]},${c[2]})`;
   }
 
-  function dibujarEspectrograma(ctx, g, estado) {
-    const traza = G().capturarTrazaActual();
-    const sem = semilla();
-    if (sem !== ultimaSemillaIA) {
-      ultimaSemillaIA = sem;
-      historialIA.unshift(traza.slice());
-      if (historialIA.length > 200) historialIA.length = 200;
-    }
-    const ref = Number(estado.referenciaDbm) || -20;
-    const rango = Number(estado.rangoVerticalDb) || 100;
-    const sup = ref + ((10 - (Number(estado.refPosicion) || 10)) / 10) * rango;
-    const altoEsp = Math.round(g.plotH * 0.38);
-    panelTraza(ctx, { x: g.padLeft, y: g.padTop, w: g.plotW, h: altoEsp }, traza, sup, rango, '#fde047', 0, 4);
-    const y0 = g.padTop + altoEsp + 4;
-    const altoW = g.plotH - altoEsp - 4;
-    const filaH = 1.6;
-    const filas = Math.min(historialIA.length, Math.floor(altoW / filaH));
-    const cols = 210;
-    const colW = g.plotW / cols;
-    for (let r = 0; r < filas; r++) {
-      const fila = historialIA[r];
-      for (let c = 0; c < cols; c++) {
-        const a = Math.floor((c / cols) * fila.length);
-        const b = Math.floor(((c + 1) / cols) * fila.length);
-        let m = -Infinity;
-        for (let i = a; i < Math.max(a + 1, b); i++) if (fila[i] > m) m = fila[i];
-        ctx.fillStyle = colorNivel((m - (sup - rango)) / rango);
-        ctx.fillRect(g.padLeft + c * colW, y0 + r * filaH, colW + 0.4, filaH + 0.3);
+  // Espectrograma (manual 5.1.11 y cap. 7): arriba la traza y debajo una linea de color por
+  // barrido, la mas reciente arriba. Cada pantalla que lo usa crea el suyo con su historial:
+  //   - se añade una linea por barrido salvo en Hold,
+  //   - se borra al cambiar un ajuste de medida (frecuencia, span, RBW...) o con Clear.
+  // El FSH guarda 1024 barridos; aqui se guardan los que caben en pantalla (200).
+  function crearEspectrograma(opciones) {
+    const o = opciones || {};
+    let historial = [];
+    let ultimaSemilla = -1;
+    let ultimaClave = '';
+    const claveDe = (e) => JSON.stringify([e.frecuenciaCentroGhz, e.spanMhz, e.rbw, e.vbw, e.detector, S().idEscenario()]);
+    function limpiar() { historial = []; ultimaSemilla = -1; }
+    function dibujar(ctx, g, estado) {
+      const traza = G().capturarTrazaActual();
+      const clave = claveDe(estado);
+      if (clave !== ultimaClave) { ultimaClave = clave; historial = []; }
+      const sem = semilla();
+      const enHold = typeof o.hold === 'function' && o.hold(estado);
+      if (sem !== ultimaSemilla) {
+        ultimaSemilla = sem;
+        if (!enHold) {
+          historial.unshift(traza.slice());
+          if (historial.length > 200) historial.length = 200;
+        }
       }
+      const ref = Number(estado.referenciaDbm) || -20;
+      const rango = Number(estado.rangoVerticalDb) || 100;
+      const sup = ref + ((10 - (Number(estado.refPosicion) || 10)) / 10) * rango;
+      const altoEsp = Math.round(g.plotH * 0.38);
+      panelTraza(ctx, { x: g.padLeft, y: g.padTop, w: g.plotW, h: altoEsp }, traza, sup, rango, '#fde047', 0, 4);
+      const y0 = g.padTop + altoEsp + 4;
+      const altoW = g.plotH - altoEsp - 4;
+      const filaH = 1.6;
+      const filas = Math.min(historial.length, Math.floor(altoW / filaH));
+      const cols = 210;
+      const colW = g.plotW / cols;
+      for (let r = 0; r < filas; r++) {
+        const fila = historial[r];
+        for (let c = 0; c < cols; c++) {
+          const a = Math.floor((c / cols) * fila.length);
+          const b = Math.floor(((c + 1) / cols) * fila.length);
+          let m = -Infinity;
+          for (let i = a; i < Math.max(a + 1, b); i++) if (fila[i] > m) m = fila[i];
+          ctx.fillStyle = colorNivel((m - (sup - rango)) / rango);
+          ctx.fillRect(g.padLeft + c * colW, y0 + r * filaH, colW + 0.4, filaH + 0.3);
+        }
+      }
+      ctx.strokeStyle = '#607594';
+      ctx.strokeRect(Math.round(g.padLeft) + 0.5, Math.round(y0) + 0.5, Math.round(g.plotW), Math.round(altoW));
+      texto(ctx, enHold ? 'Spectrogram (Hold)' : 'Spectrogram', g.padLeft + 4, y0 + 7, { tam: 7.2, color: enHold ? '#fbbf24' : '#f8fafc' });
+      texto(ctx, `${historial.length} sweeps`, g.padLeft + g.plotW - 4, y0 + 7, { tam: 7.2, alin: 'right', color: '#f8fafc' });
+      const r = rangoHz(estado);
+      pieFrecuencias(ctx, g, r.inicio, r.fin);
     }
-    ctx.strokeStyle = '#607594';
-    ctx.strokeRect(Math.round(g.padLeft) + 0.5, Math.round(y0) + 0.5, Math.round(g.plotW), Math.round(altoW));
-    texto(ctx, 'Spectrogram', g.padLeft + 4, y0 + 7, { tam: 7.2, color: '#f8fafc' });
-    texto(ctx, `${historialIA.length} sweeps`, g.padLeft + g.plotW - 4, y0 + 7, { tam: 7.2, alin: 'right', color: '#f8fafc' });
-    const r = rangoHz(estado);
-    pieFrecuencias(ctx, g, r.inicio, r.fin);
+    return {
+      limpiar,
+      lineas: () => historial.length,
+      fuente: { clave: o.clave || (() => 'spectrogram'), dibujar }
+    };
   }
 
-  const fuenteEspectrograma = {
-    clave: () => 'IA-spectrogram',
-    dibujar: dibujarEspectrograma
-  };
-
+  const espectrogramaIA = crearEspectrograma({ clave: () => 'IA-spectrogram' });
+  const fuenteEspectrograma = espectrogramaIA.fuente;
   // ===================================================================================
   // Mapas
   // ===================================================================================
@@ -1082,7 +1099,8 @@
       case 'IA': return cfgDe(estado, 'IA').vista === 'Spectrogram' ? fuenteEspectrograma : null;
       case 'MAPS': return { clave: () => 'MAPS', dibujar: dibujarMapas };
       case 'DIGMOD': return cfgDe(estado, 'DIGMOD').resultado === 'Spectrum Overview' ? null : { clave: () => 'DM', dibujar: dibujarDm };
-      default: return null;
+      // Spectrum: Zero Span y espectrograma los aporta js/medidas.js
+      default: return global.FSH4Medidas ? global.FSH4Medidas.fuente(estado) : null;
     }
   }
 
@@ -1154,7 +1172,7 @@
         return [`Center: ${fmtFreqHz(f)}`, cfg.estandar];
       case 'MAPS':
         return [`Center: ${fmtFreqHz(f)}`, `Zoom ${cfg.zoom}`];
-      default: return null;
+      default: return modo === 'SPECTRUM' && global.FSH4Medidas ? global.FSH4Medidas.pie(estado) : null;
     }
   }
 
@@ -1352,7 +1370,7 @@
         api.actualizar({ trazaMemoria: G().capturarTrazaActual().slice() });
         api.mensaje('Reference Stored');
       } else if (idx === 4) {
-        historialIA = [];
+        espectrogramaIA.limpiar();
         api.mensaje('Spectrogram Cleared');
       }
     },
@@ -1606,6 +1624,7 @@
     reiniciar: reiniciar,
     menuRaiz: menuRaiz,
     resolverTecla: resolverTecla,
+    crearEspectrograma: crearEspectrograma,
     esModoPropio: esModoPropio,
     fuenteTraza: fuenteTraza,
     barraSuperior: barraSuperior,

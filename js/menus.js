@@ -34,6 +34,11 @@
     return true;
   }
 
+  // MEAS > Meas Mode: lista de medidas del modo Spectrum (js/medidas.js, manual 5.1)
+  function abrirMeasMode(e) {
+    if (global.FSH4Medidas) global.FSH4Medidas.abrirMeasMode(e, api);
+  }
+
   function cambiarEstandar(cfg) {
     // El estandar fija span, RBW, VBW, SWT y detector (manual 5.1.2.1): se desacoplan
     global.FSH4Estado.actualizar(Object.assign({}, cfg));
@@ -47,7 +52,7 @@
       activaIndice: 1,
       parametro: 'frecuenciaCentroGhz',
       teclas: [
-        tecla('medir', 'Measure', () => irAMenu('MEASURE')),
+        tecla('medir', 'Meas\nMode', abrirMeasMode, conSub),
         tecla('centro', 'Center\nFreq', () => abrirCampo('frecuenciaCentroGhz')),
         tecla('span', 'Span', () => abrirCampo('spanMhz')),
         tecla('refLevel', 'Ref\nLevel', () => abrirCampo('referenciaDbm')),
@@ -60,7 +65,7 @@
       activaIndice: 3,
       parametro: 'anchoCanalMhz',
       teclas: [
-        tecla('medir', 'Measure', () => irAMenu('MEASURE')),
+        tecla('medir', 'Meas\nMode', abrirMeasMode, conSub),
         tecla('estandar', 'Standard', () => irAMenu('STANDARD')),
         tecla('ajusteNivel', 'Level\nAdjust', (e) => global.FSH4Estado.actualizar(ejecutarAjusteNivelAutomatico(e))),
         tecla('anchoCanal', 'Channel\nBW', () => abrirCampo('anchoCanalMhz')),
@@ -73,25 +78,6 @@
           const visible = e.mostrarLimitesCanal !== false;
           global.FSH4Estado.actualizar({ mostrarLimitesCanal: !visible, estadoBarridoTexto: visible ? 'Ch Lines Off' : '' });
         })
-      ]
-    },
-    MEASURE: {
-      titulo: 'Measure',
-      activaIndice: 0,
-      teclas: [
-        tecla('potenciaCanal', 'Channel\nPower', (e) => {
-          global.FSH4Estado.actualizar({
-            modoOperacion: 'Channel Power',
-            estandarActivo: e.estandarActivo || '3GPP WCDMA',
-            mostrarLimitesCanal: true
-          });
-          return irAMenu('CH_POWER');
-        }),
-        sinImplementar('acp', 'Adjacent\nCh Pwr', 'Adjacent Channel Power'),
-        sinImplementar('obw', 'Occupied\nBW', 'Occupied Bandwidth'),
-        sinImplementar('sem', 'SEM', 'Spectrum Emission Mask'),
-        sinImplementar('armonicos', 'Harmonics', 'Harmonic Distortion'),
-        sinImplementar('mas', 'More', 'More Measurements')
       ]
     },
     STANDARD: {
@@ -195,7 +181,11 @@
             cambiarSpan(e, { spanMhz: SPAN_COMPLETO_MHZ, frecuenciaCentroGhz: SPAN_COMPLETO_MHZ / 2000 }, true);
           }
         }),
-        sinImplementar('spanCero', 'Zero Span', 'Zero Span'),
+        // Zero Span: dominio del tiempo en la frecuencia central (manual 5.2.1.5)
+        tecla('spanCero', 'Zero\nSpan', (e) => {
+          campoAbierto = false;
+          activarSpanCero(e);
+        }),
         // Last Span: vuelve al span anterior a Full Span (manual 5.2.1.5)
         tecla('spanAnterior', 'Last Span', (e) => {
           campoAbierto = false;
@@ -448,8 +438,16 @@
 
   // Last Span restaura "el span que habia justo antes de mostrar todo el rango" (manual 5.2.1.5).
   // Como Full Span tambien mueve el centro, se restaura el centro anterior (supuesto).
+  // Zero Span: las medidas que necesitan un span (Channel Power, OBW, ACLR...) vuelven a Spectrum
+  function activarSpanCero(e) {
+    const cambios = { spanCero: true, vistaFrecuencia: 'center' };
+    const Med = global.FSH4Medidas;
+    if (Med && Med.necesitaSpan(e.modoOperacion)) Object.assign(cambios, { modoOperacion: 'Spectrum', mostrarLimitesCanal: false, estandarActivo: '' });
+    global.FSH4Estado.actualizar(cambios);
+  }
+
   function cambiarSpan(estado, cambios, guardarAnterior) {
-    const base = { vistaFrecuencia: 'center' };
+    const base = { vistaFrecuencia: 'center', spanCero: false };
     if (guardarAnterior) {
       base.spanAnteriorMhz = Number(estado.spanMhz);
       base.centroAnteriorGhz = Number(estado.frecuenciaCentroGhz);
@@ -1329,13 +1327,16 @@
     spanMhz: {
       etiqueta: 'Span:',
       magnitud: 'MHz',
-      valor: (e) => formatearFrecuenciaMhz(Number(e.spanMhz)),
+      valor: (e) => (e.spanCero ? '0 Hz' : formatearFrecuenciaMhz(Number(e.spanMhz))),
       confirmar: (val, raw, unidad, e) => {
+        // Un span de 0 Hz es Zero Span (manual 5.2.1.5)
+        if (!(val > 0)) { activarSpanCero(e); return; }
         let spanNuevo = Math.max(0.00001, Math.min(3600, val));
         if (e.modoOperacion === 'Channel Power') spanNuevo = acotarSpanPorCanal(spanNuevo, Number(e.anchoCanalMhz));
-        global.FSH4Estado.actualizar({ spanMhz: Number(spanNuevo.toFixed(6)), vistaFrecuencia: 'center' });
+        global.FSH4Estado.actualizar({ spanMhz: Number(spanNuevo.toFixed(6)), vistaFrecuencia: 'center', spanCero: false });
       },
       paso: (direccion, porCursor, e) => {
+        if (e.spanCero) return;
         const pasoSpan = Math.max(0.001, Number(e.spanMhz) * 0.1);
         let nuevo = Math.max(0.00001, Math.min(3600, Number(e.spanMhz) + direccion * pasoSpan));
         if (e.modoOperacion === 'Channel Power') nuevo = acotarSpanPorCanal(nuevo, Number(e.anchoCanalMhz));
@@ -1567,9 +1568,11 @@
       stdSpan.textContent = barraModo ? (barraModo.estandar || '') : (estado.estandarActivo || '');
     }
 
+    const propio = !!(M && M.esModoPropio(estado));
+    const bannerMedida = !propio && global.FSH4Medidas ? global.FSH4Medidas.banner(estado) : null;
     const powerBanner = document.querySelector('.lcd-power-banner');
     if (powerBanner) {
-      powerBanner.style.display = estado.modoOperacion === 'Channel Power' && !(M && M.esModoPropio(estado)) ? '' : 'none';
+      powerBanner.style.display = !propio && !estado.spanCero && (estado.modoOperacion === 'Channel Power' || bannerMedida) ? '' : 'none';
     }
 
     // Puntos rojos: solo cuando el parametro NO esta acoplado/automatico (manual 5.2.2.4, 5.2.2.5, 5.2.3, 5.2.4.1)
@@ -1639,6 +1642,18 @@
     const chBwInfo = document.querySelector('.ch-bw-info');
     if (chBwInfo) {
       chBwInfo.innerHTML = `Channel BW: &nbsp;&nbsp; ${formatearFrecuenciaMhz(Number(estado.anchoCanalMhz))}`;
+    }
+    const powerLabel = document.querySelector('.power-label');
+    if (powerLabel) powerLabel.textContent = bannerMedida ? bannerMedida.etiqueta : 'Power:';
+    if (bannerMedida) {
+      if (powerPill) powerPill.textContent = bannerMedida.valor;
+      if (powerUnit) powerUnit.textContent = bannerMedida.unidad;
+      if (chBwInfo) {
+        chBwInfo.textContent = bannerMedida.derecha || '';
+        chBwInfo.classList.toggle('alerta', !!bannerMedida.alerta);
+      }
+    } else if (chBwInfo) {
+      chBwInfo.classList.remove('alerta');
     }
 
     const inputOverlay = document.querySelector('.lcd-input-overlay');
@@ -2173,7 +2188,9 @@
         btn.addEventListener('click', () => {
           if (!estaEncendido()) return;
           const M = modos();
-          const destino = M && global.FSH4Estado ? M.resolverTecla(item.key, global.FSH4Estado.obtener()) : item.key;
+          let destino = M && global.FSH4Estado ? M.resolverTecla(item.key, global.FSH4Estado.obtener()) : item.key;
+          // Spectrum: MEAS abre el menu de la medida activa (su primera softkey es Meas Mode)
+          if (destino === 'MEASURE') destino = menuRaiz(global.FSH4Estado.obtener());
           if (destino === '') {
             // Tecla sin funcion en este modo: se queda el menu actual con el aviso
             refrescarPantalla();
@@ -2226,6 +2243,9 @@
   function menuRaiz(estado) {
     const M = modos();
     if (M && M.esModoPropio(estado)) return M.menuRaiz(estado);
+    const Med = global.FSH4Medidas;
+    const menuMedida = Med ? Med.menuDe(estado.modoOperacion) : null;
+    if (menuMedida) return menuMedida;
     return estado.modoOperacion === 'Channel Power' ? 'CH_POWER' : 'SPECTRUM';
   }
 

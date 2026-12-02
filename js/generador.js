@@ -98,11 +98,11 @@
   const CATALOGO = [
     {
       id: ID_LIBRE, categoria: 'Práctica libre', nombre: 'Laboratorio libre (crea tus señales)',
-      descripcion: 'Escenario para practicar sin guion: en la pestaña Señales crea las señales que quieras (tipo, frecuencia, potencia, ancho y comportamiento), cámbialas y observa cómo se ven en el analizador. Empieza con un tono de prueba que puedes borrar.',
+      descripcion: 'Escenario para practicar sin guion: en la pestaña Señales crea las señales que quieras (tipo, frecuencia, potencia, ancho y comportamiento), cámbialas y observa cómo se ven en el analizador. Empieza con un tono de prueba de 1 GHz con armónicos (2 y 3 GHz) que puedes borrar.',
       comoVerlo: 'Elige la señal que quieres ver: sigue la guía para configurar tú el FSH4 o pulsa "Configurar analizador".',
       sugerencia: null,   // se calcula a partir de la señal elegida
       crear: () => ({
-        emisores: [cw('Tono de prueba', 1000, -30, { origen: 'Generador' })],
+        emisores: [cw('Tono de prueba', 1000, -30, { origen: 'Generador', armonicosDbc: [-30, -40] })],
         cable: cableBueno('LCF12-50J', 35),
         dut: dutFiltro()
       })
@@ -905,6 +905,7 @@
     if (em.deriva) t.push(`deriva ±${Math.round(em.deriva.amplitudHz / 1e3)} kHz`);
     if (em.fluctuacionDb) t.push(`fluctúa ±${em.fluctuacionDb} dB`);
     if (em.pim) t.push('depende de f1 y f2');
+    if (Array.isArray(em.armonicosDbc) && em.armonicosDbc.length) t.push(`armónicos hasta H${em.armonicosDbc.length + 1}`);
     return t.join(' · ');
   }
 
@@ -996,7 +997,7 @@
     const bw = el('input', { type: 'number', step: '0.1', value: '5', class: 'gen-num' });
     const pot = el('input', { type: 'number', step: '0.5', value: '-40', class: 'gen-num' });
     const comp = el('select', { class: 'gen-select' });
-    [['continua', 'Continua'], ['intermitente', 'Intermitente (ráfagas)'], ['deriva', 'Deriva de frecuencia (oscilación)'], ['fluctua', 'Nivel fluctuante']]
+    [['continua', 'Continua'], ['intermitente', 'Intermitente (ráfagas)'], ['deriva', 'Deriva de frecuencia (oscilación)'], ['fluctua', 'Nivel fluctuante'], ['armonicos', 'Con armónicos (2.º −30 dBc, 3.º −40 dBc)']]
       .forEach((o) => comp.appendChild(el('option', { value: o[0], text: o[1] })));
     const filaBw = el('label', { class: 'gen-campo' }, ['Ancho (MHz)', bw]);
     const actualizarBw = () => { filaBw.style.display = TIPOS_NUEVA[tipo.value].bw ? '' : 'none'; };
@@ -1022,6 +1023,7 @@
       if (comp.value === 'intermitente') em.intermitente = { periodoS: 4, ciclo: 0.3 };
       if (comp.value === 'deriva') em.deriva = { amplitudHz: 300e3, periodoS: 5 };
       if (comp.value === 'fluctua') em.fluctuacionDb = 4;
+      if (comp.value === 'armonicos') em.armonicosDbc = [-30, -40];
       esc.emisores.push(em);
       cambio();
       pintar();

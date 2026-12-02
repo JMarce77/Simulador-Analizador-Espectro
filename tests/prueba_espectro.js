@@ -112,7 +112,7 @@
   });
 
   prueba('Softkeys sin implementar avisan en pantalla', () => {
-    const casos = [['btn-meas', 1, 'Adjacent Channel Power'], ['btn-span', 2, 'Zero Span'], ['btn-bw', 4, 'Filter Type'], ['btn-sweep', 5, 'More']];
+    const casos = [['btn-span', 4, 'Zoom'], ['btn-bw', 4, 'Filter Type'], ['btn-sweep', 5, 'More']];
     casos.forEach(([tecla, sk, nombre]) => {
       A.tecla(tecla);
       const menu = E().menuActivo;
@@ -120,6 +120,10 @@
       igual(E().estadoBarridoTexto, nombre + ': not implemented in simulator', tecla + ' softkey ' + sk);
       igual(E().menuActivo, menu, 'el menu no cambia');
     });
+    // Medidas de la lista Meas Mode que el simulador aun no tiene
+    A.tecla('btn-meas'); A.sk(0); A.elegir('TDMA Power');
+    igual(E().estadoBarridoTexto, 'TDMA Power: not implemented in simulator', 'Meas Mode > TDMA Power');
+    igual(E().modoOperacion, 'Channel Power', 'la medida no cambia');
   });
 
   prueba('PRESET conserva el modo activo y restablece sus ajustes (manual 3.3)', () => {

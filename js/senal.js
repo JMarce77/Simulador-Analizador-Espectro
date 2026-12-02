@@ -100,13 +100,40 @@
     return !!(em.intermitente || em.deriva || em.fluctuacionDb || em.pim);
   }
 
-  // Escenario con el estado de cada emisor en este instante
-  function escenarioEfectivo(esc) {
+  //   armonicosDbc: [d2, d3, ...]                   armonicos en 2·f, 3·f... con d2, d3... dBc
+  //        respecto a la portadora (distorsion del transmisor). Se generan como emisores extra
+  //        que siguen a la portadora: si esta se apaga o cambia, sus armonicos tambien.
+  function conArmonicos(emisores) {
+    if (!emisores.some((em) => Array.isArray(em.armonicosDbc) && em.armonicosDbc.length)) return emisores;
+    const lista = emisores.slice();
+    emisores.forEach((em) => {
+      if (!Array.isArray(em.armonicosDbc)) return;
+      em.armonicosDbc.forEach((dbc, k) => {
+        const orden = k + 2;
+        if (!Number.isFinite(Number(dbc))) return;
+        lista.push({
+          nombre: `${em.nombre} (H${orden})`, tipo: em.tipo === 'cw' ? 'cw' : 'ruido', origen: em.origen,
+          fcHz: em.fcHz * orden, anchoHz: (em.anchoHz || 0) * orden,
+          potenciaDbm: em.potenciaDbm + Number(dbc), apagado: em.apagado, armonicoDe: em.nombre
+        });
+      });
+    });
+    return lista;
+  }
+
+  // Escenario con el estado de cada emisor en el instante t (por defecto, ahora)
+  // (primero la variacion en el tiempo y despues los armonicos, que siguen a su portadora)
+  function escenarioEfectivo(esc, t) {
     const e = esc || escenario();
-    if (!e.emisores.some(esVariable)) return e;
-    const t = tiempoS();
-    return Object.assign({}, e, {
-      emisores: e.emisores.map((em) => {
+    const variados = variarEmisores(e, t);
+    const finales = conArmonicos(variados);
+    return finales === e.emisores ? e : Object.assign({}, e, { emisores: finales });
+  }
+
+  function variarEmisores(e, t) {
+    if (!e.emisores.some(esVariable)) return e.emisores;
+    if (typeof t !== 'number') t = tiempoS();
+    return e.emisores.map((em) => {
         if (!esVariable(em)) return em;
         const c = Object.assign({}, em);
         if (em.pim) {
@@ -127,7 +154,6 @@
         if (em.deriva) c.fcHz = em.fcHz + em.deriva.amplitudHz * Math.sin((2 * Math.PI * t) / Math.max(0.1, em.deriva.periodoS));
         if (em.fluctuacionDb) c.potenciaDbm = c.potenciaDbm + em.fluctuacionDb * Math.sin((2 * Math.PI * t) / 5.3 + (em.fcHz % 7));
         return c;
-      })
     });
   }
 
@@ -274,6 +300,29 @@
     return salida;
   }
 
+  // Zero span (manual 5.2.1.5): potencia en la frecuencia central a lo largo del tiempo.
+  // n puntos repartidos en el sweep time que termina en el instante actual; cada punto ve
+  // los emisores tal como estan en su instante (rafagas, deriva, fluctuacion).
+  function barridoTiempo(estado, fHz, n, semilla) {
+    const rnd = crearAleatorio(semilla);
+    const rbw = Math.max(1, parsearHz(estado.rbw, 30e3));
+    const vbw = Math.max(1, parsearHz(estado.vbw, 300e3));
+    const ruidoMw = dbmAMw(danlDbmHz(estado) + 10 * Math.log10(rbw * ENBW_GAUSS));
+    const mVideo = Math.max(1, Math.min(20, Math.round(rbw / vbw)));
+    const swtS = Math.max(1e-6, (Number(estado.tiempoBarridoMs) || 100) / 1000);
+    const fin = tiempoS();
+    const inicio = fin - swtS;
+    const salida = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = inicio + (n > 1 ? (swtS * i) / (n - 1) : 0);
+      const p = potenciaEnRbw(fHz, rbw, escenarioEfectivo(null, t));
+      let s = 0;
+      for (let k = 0; k < mVideo; k++) s += -Math.log(rnd());
+      salida[i] = mwADbm(p.cw + (p.ruidosa + ruidoMw) * (s / mVideo));
+    }
+    return salida;
+  }
+
   // ---------- Analizador de redes: DUT (filtro paso banda tipo Butterworth) ----------
   function s21Db(fHz, esc) {
     const d = (esc || escenario()).dut;
@@ -405,6 +454,7 @@
     seleccionarEscenario,
     // espectro
     barrido,
+    barridoTiempo,
     potenciaEnRbw,
     potenciaBanda,
     potenciaTotal,
