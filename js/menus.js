@@ -345,6 +345,29 @@
     return Math.max(0, Math.min(630, Math.round(((freqGhz - r.inicio) / ancho) * 630)));
   }
 
+  // Eje X de los marcadores: frecuencia en Spectrum o el eje propio del modo
+  // (DTF en metros, scan del receptor...). unidad 'GHz' = frecuencia.
+  function ejeMarcador(estado) {
+    const M = modos();
+    const fuente = M && M.esModoPropio(estado) ? M.fuenteTraza(estado) : null;
+    const ex = fuente && typeof fuente.ejeX === 'function' ? fuente.ejeX(estado) : null;
+    if (ex) return { inicio: ex.inicio, fin: ex.fin, unidad: ex.unidad || 'GHz', fmt: ex.fmt || null, propio: true };
+    const r = rangoFrecuenciaGhz(estado);
+    return { inicio: r.inicio, fin: r.fin, unidad: 'GHz', fmt: null, propio: false };
+  }
+
+  function valorDeIndiceMarcador(estado, indice) {
+    const e = ejeMarcador(estado);
+    return e.inicio + (indice / 630) * (e.fin - e.inicio);
+  }
+
+  function indiceDeValorMarcador(estado, valor) {
+    const e = ejeMarcador(estado);
+    const ancho = e.fin - e.inicio;
+    if (ancho <= 0) return 0;
+    return Math.max(0, Math.min(630, Math.round(((valor - e.inicio) / ancho) * 630)));
+  }
+
   // Rango de indices donde actuan Peak/Next Peak/Minimum (manual 5.2.6.7)
   function rangoBusqueda(estado) {
     if (!estado.busquedaLimitesOn) return [0, 630];
@@ -844,11 +867,20 @@
       case 'marcadorFreq': {
         const m = marcadorActivo(estado);
         if (!m) return { etiqueta: 'Marker:', valor: '' };
-        const f = frecuenciaDeIndiceGhz(estado, Number(m.indice) || 0);
+        const eje = ejeMarcador(estado);
+        const f = valorDeIndiceMarcador(estado, Number(m.indice) || 0);
         const m1 = (estado.marcadores || []).find((x) => x.id === 1);
+        if (eje.fmt) {
+          // Eje propio del modo (p. ej. distancia en DTF)
+          if (m.tipo === 'D' && m.id > 1 && m1) {
+            const d = f - valorDeIndiceMarcador(estado, Number(m1.indice) || 0);
+            return { etiqueta: `D${m.id}:`, valor: `${d < 0 ? '-' : '+'}${eje.fmt(Math.abs(d))}` };
+          }
+          return { etiqueta: `M${m.id}:`, valor: eje.fmt(f) };
+        }
         if (m.tipo === 'D' && m.id > 1 && m1) {
           // Delta: frecuencia relativa a M1 (manual 5.2.6.1)
-          const dMhz = (f - frecuenciaDeIndiceGhz(estado, Number(m1.indice) || 0)) * 1000;
+          const dMhz = (f - valorDeIndiceMarcador(estado, Number(m1.indice) || 0)) * 1000;
           return { etiqueta: `D${m.id}:`, valor: `${dMhz >= 0 ? '+' : ''}${formatearFrecuenciaMhz(dMhz)}` };
         }
         return { etiqueta: `M${m.id}:`, valor: formatearFrecuenciaGhz(f) };
@@ -1180,13 +1212,16 @@
     } else if (parametroSeleccionado === 'marcadorFreq') {
       const m = marcadorActivo(estado);
       if (m) {
-        // val esta en GHz. Delta: relativo a M1; marcador normal: frecuencia absoluta
+        // En frecuencia val esta en GHz; en un eje propio que no es frecuencia (metros en DTF)
+        // el numero tecleado ya esta en la unidad del eje. Delta: relativo a M1.
+        const eje = ejeMarcador(estado);
+        const v = eje.unidad === 'GHz' ? val : raw;
         const m1 = (estado.marcadores || []).find((x) => x.id === 1);
         const esDelta = m.tipo === 'D' && m.id > 1 && m1;
         const objetivo = esDelta
-          ? frecuenciaDeIndiceGhz(estado, Number(m1.indice) || 0) + val
-          : val;
-        m.indice = indiceDeFrecuenciaGhz(estado, objetivo);
+          ? valorDeIndiceMarcador(estado, Number(m1.indice) || 0) + v
+          : v;
+        m.indice = indiceDeValorMarcador(estado, objetivo);
         global.FSH4Estado.actualizar({ marcadores: estado.marcadores });
       }
     } else if (esParametroLinea(parametroSeleccionado)) {
@@ -1610,6 +1645,32 @@
     });
   }
 
+  // Softkeys de funciones que el simulador aun no tiene: avisan en pantalla en lugar de no hacer nada
+  const softkeysSinImplementar = {
+    MEASURE: { 1: 'Adjacent Channel Power', 2: 'Occupied Bandwidth', 3: 'Spectrum Emission Mask', 4: 'Harmonic Distortion', 5: 'More Measurements' },
+    SPAN: { 2: 'Zero Span', 4: 'Zoom', 5: 'More' },
+    BW: { 4: 'Filter Type', 5: 'Coupling' },
+    SWEEP: { 5: 'More' }
+  };
+
+  function avisoSinImplementar(nombre) {
+    global.FSH4Estado.actualizar({ estadoBarridoTexto: `${nombre}: not implemented in simulator` });
+  }
+
+  // Span de pantalla completa del FSH4 (9 kHz a 3.6 GHz)
+  const SPAN_COMPLETO_MHZ = 3600;
+
+  // Last Span restaura "el span que habia justo antes de mostrar todo el rango" (manual 5.2.1.5).
+  // Como Full Span tambien mueve el centro, se restaura el centro anterior (supuesto).
+  function cambiarSpan(estado, cambios, guardarAnterior) {
+    const base = { vistaFrecuencia: 'center' };
+    if (guardarAnterior) {
+      base.spanAnteriorMhz = Number(estado.spanMhz);
+      base.centroAnteriorGhz = Number(estado.frecuenciaCentroGhz);
+    }
+    global.FSH4Estado.actualizar(Object.assign(base, cambios));
+  }
+
   function ejecutarSoftkey(idx) {
     if (!estaEncendido()) return;
     const def = menusPorTecla[menuActualKey];
@@ -1645,6 +1706,16 @@
       (menuActualKey === 'SPECTRUM' && idx === 4);
     if (!conservaSubdesplegable && estado.subdesplegable) {
       global.FSH4Estado.actualizar({ subdesplegable: null });
+    }
+
+    const sinImplementar = (softkeysSinImplementar[menuActualKey] || {})[idx];
+    if (sinImplementar) {
+      campoAbierto = false;
+      limpiarBuffer();
+      avisoSinImplementar(sinImplementar);
+      refrescarPantalla();
+      if (global.FSH4Grafica) global.FSH4Grafica.renderizar();
+      return;
     }
 
     if (menuActualKey === 'SPECTRUM') {
@@ -1790,6 +1861,20 @@
       parametroSeleccionado = 'spanMhz';
       if (idx === 0) {
         campoAbierto = true;
+      } else if (idx === 1) {
+        // Full Span: todo el rango de frecuencias del equipo (manual 5.2.1.5)
+        campoAbierto = false;
+        if (Number(estado.spanMhz) !== SPAN_COMPLETO_MHZ) {
+          cambiarSpan(estado, { spanMhz: SPAN_COMPLETO_MHZ, frecuenciaCentroGhz: SPAN_COMPLETO_MHZ / 2000 }, true);
+        }
+      } else if (idx === 3) {
+        // Last Span: vuelve al span anterior al ultimo cambio (manual 5.2.1.5)
+        campoAbierto = false;
+        if (Number(estado.spanAnteriorMhz) > 0) {
+          const cambios = { spanMhz: Number(estado.spanAnteriorMhz) };
+          if (Number(estado.centroAnteriorGhz) > 0) cambios.frecuenciaCentroGhz = Number(estado.centroAnteriorGhz);
+          cambiarSpan(estado, cambios, false);
+        }
       }
     } else if (menuActualKey === 'AMPT') {
       parametroSeleccionado = 'referenciaDbm';
@@ -1935,8 +2020,11 @@
         abrirSubdesplegable('MKR_SEARCH', 'Search Limits',
           [`${marca} Search Limits On/Off`, 'Lower Limit', 'Upper Limit'], '');
       } else if (idx === 3) {
-        const f = frecuenciaDeIndiceGhz(estado, Number(mActual.indice) || 0);
-        global.FSH4Estado.actualizar({ frecuenciaCentroGhz: Number(f.toFixed(6)) });
+        // Marker -> Center solo tiene sentido con eje de frecuencia de Spectrum
+        if (!ejeMarcador(estado).propio) {
+          const f = frecuenciaDeIndiceGhz(estado, Number(mActual.indice) || 0);
+          global.FSH4Estado.actualizar({ frecuenciaCentroGhz: Number(f.toFixed(6)) });
+        }
       } else if (idx < modos.length) {
         mActual.indice = indiceAutomatico(modos[idx], Number(mActual.indice) || 0);
         global.FSH4Estado.actualizar({ marcadores: lista, marcadorActivoId: mActual.id });
@@ -2160,12 +2248,19 @@
     if (btnPreset && global.FSH4Estado) {
       btnPreset.addEventListener('click', () => {
         if (!estaEncendido()) return;
+        // Manual 3.3: el preset devuelve todos los ajustes a su estado por defecto, y ese
+        // estado por defecto es el del modo de funcionamiento activo (no se sale del modo)
+        const modoActual = global.FSH4Estado.obtener().modo || 'SPECTRUM';
         global.FSH4Estado.restablecer();
         if (modos()) modos().reiniciar();
         limpiarBuffer();
         campoAbierto = false;
         parametroSeleccionado = 'anchoCanalMhz';
-        aplicarMenu('CH_POWER');
+        if (modoActual !== 'SPECTRUM' && modos()) {
+          modos().activar(modoActual);
+        } else {
+          aplicarMenu('CH_POWER');
+        }
       });
     }
   }

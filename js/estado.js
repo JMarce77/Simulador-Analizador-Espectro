@@ -56,6 +56,8 @@
     marcadores: null,
     marcadorActivoId: null,
     verListaMarcadores: true,  // View List (manual 5.2.6.2)
+    spanAnteriorMhz: null,     // span y centro antes de Full Span, para Last Span (manual 5.2.1.5)
+    centroAnteriorGhz: null,
     busquedaLimitesOn: false,  // Search Limits (manual 5.2.6.7)
     busquedaInfGhz: null,      // null = inicio del span
     busquedaSupGhz: null,      // null = fin del span

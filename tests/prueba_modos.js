@@ -147,6 +147,16 @@
     esperar(E().estadoBarridoTexto.indexOf('Level Adjusted') >= 0, 'Level Adjust: ' + E().estadoBarridoTexto);
   });
 
+  prueba('DigMod Spectrum Overview: cabecera y pie de Spectrum (manual 11.2)', () => {
+    A.modo(2, '3GPP WCDMA BTS');
+    A.sk(0); A.elegir('Spectrum Overview');
+    const c = A.cabecera();
+    esperar(c.indexOf('RBW') >= 0 && c.indexOf('SWT') >= 0, 'cabecera: ' + c);
+    esperar(c.indexOf('Result:') < 0, 'sin la cabecera de DigMod: ' + c);
+    esperar(A.pie().indexOf('Span') >= 0, 'pie: ' + A.pie());
+    esperar(A.barraSuperior().indexOf('Digital Modulation') === 0, 'barra superior: ' + A.barraSuperior());
+  });
+
   prueba('DigMod LTE sin portadora LTE: no sincroniza', () => {
     A.modo(2, 'LTE FDD BTS');
     igual(M().metricasDM().sync, false, 'sync');

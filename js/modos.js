@@ -591,7 +591,7 @@
     ejeY: (estado) => ejeFormato(estado, cfgDe(estado, 'DTF').formato, cfgDe(estado, 'DTF')),
     ejeX: (estado) => {
       const L = Math.max(1, cfgDe(estado, 'DTF').longitudM);
-      return { inicio: 0, fin: L, fmt: (v) => `${Number(v).toFixed(L >= 100 ? 0 : 1)} m` };
+      return { inicio: 0, fin: L, unidad: 'm', fmt: (v) => `${Number(v).toFixed(L >= 100 ? 0 : 1)} m` };
     }
   };
   const fuenteDtfReflexion = {
@@ -1153,6 +1153,8 @@
       case 'MAPS':
         return [`Ref: ${Number(estado.referenciaDbm).toFixed(1)} dBm`, att, `Mode: ${cfg.medida}`, 'GPS: off', `Zoom: ${cfg.zoom}`, '', '', ''];
       case 'DIGMOD':
+        // Spectrum Overview: misma pantalla que el modo Spectrum (manual 11.2)
+        if (cfg.resultado === 'Spectrum Overview') return null;
         return [`Ref: ${Number(estado.referenciaDbm).toFixed(1)} dBm`, att, `Std: ${cfg.estandar.replace(' BTS', '')}`, `Result: ${cfg.resultado}`,
           cfg.estandar.indexOf('LTE') >= 0 ? `Ant: ${cfg.antena}` : '', '', '', ''];
       default:
@@ -1172,9 +1174,11 @@
           : [`Freq: ${fmtFreqHz(f)}`, `RBW: ${cfg.rbw}`];
       case 'DTF':
         return cfg.submodo === 'DTF' ? [`Center: ${fmtFreqHz(f)}`, `Span: ${fmtFreqHz(rangoHz(estado).span)}`] : null;
-      case 'MAPS':
       case 'DIGMOD':
-        return [`Center: ${fmtFreqHz(f)}`, modo === 'DIGMOD' ? cfg.estandar : `Zoom ${cfg.zoom}`];
+        if (cfg.resultado === 'Spectrum Overview') return null;
+        return [`Center: ${fmtFreqHz(f)}`, cfg.estandar];
+      case 'MAPS':
+        return [`Center: ${fmtFreqHz(f)}`, `Zoom ${cfg.zoom}`];
       default: return null;
     }
   }

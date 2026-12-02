@@ -75,16 +75,59 @@
     igual(tr.a, 1, 'transformacion del canvas tras recuperarse');
   });
 
-  // ---------- Fallos conocidos (auditoria). Al corregirlos, cambiar pendiente(...) por prueba(...) ----------
-
-  pendiente('DTF: el valor tecleado para el marcador es una distancia', 'auditoria: se interpreta como frecuencia', () => {
-    A.modo(3);
-    A.tecla('btn-marker');
-    A.sk(1);
+  prueba('DTF: el valor tecleado para el marcador es una distancia', () => {
+    A.modo(3);                                   // cable de 40 m
+    A.tecla('btn-marker');                       // M1 con su campo abierto
     A.teclear('22');
-    const m = E().marcadores[0];
-    cerca(Number(m.indice) / 630 * 40, 22, 0.2, 'marcador a 22 m');
+    const dist = (m) => Number(m.indice) / 630 * 40;
+    cerca(dist(E().marcadores[0]), 22, 0.05, 'M1 (m)');
+    A.sk(1);                                     // New Marker: D2 relativo a M1
+    A.teclear('5');
+    cerca(dist(E().marcadores[1]) - dist(E().marcadores[0]), 5, 0.1, 'D2 respecto a M1 (m)');
+    A.traza();
+    const l = Gr().listaMarcadores();
+    igual(l[0].frecuencia, '22.0 m', 'lista: M1');
+    esperar(/^5\.\d m$/.test(l[1].frecuencia) || /^4\.9 m$/.test(l[1].frecuencia), 'lista: D2 = ' + l[1].frecuencia);
+    A.sk(0);                                     // Select Marker vuelve a M1 y abre su campo
+    igual(document.querySelector('.lcd-input-value').textContent, '22.0 m', 'campo de entrada de M1');
   });
+
+  prueba('SPAN: Full Span y Last Span (manual 5.2.1.5)', () => {
+    A.tecla('btn-span');
+    A.sk(1);
+    cerca(E().spanMhz, 3600, 1e-9, 'Full Span (MHz)');
+    cerca(E().frecuenciaCentroGhz, 1.8, 1e-9, 'centro con Full Span (GHz)');
+    A.sk(3);
+    cerca(E().spanMhz, 10, 1e-9, 'Last Span (MHz)');
+    cerca(E().frecuenciaCentroGhz, 2.1, 1e-9, 'centro tras Last Span (GHz)');
+  });
+
+  prueba('Softkeys sin implementar avisan en pantalla', () => {
+    const casos = [['btn-meas', 1, 'Adjacent Channel Power'], ['btn-span', 2, 'Zero Span'], ['btn-bw', 4, 'Filter Type'], ['btn-sweep', 5, 'More']];
+    casos.forEach(([tecla, sk, nombre]) => {
+      A.tecla(tecla);
+      const menu = E().menuActivo;
+      A.sk(sk);
+      igual(E().estadoBarridoTexto, nombre + ': not implemented in simulator', tecla + ' softkey ' + sk);
+      igual(E().menuActivo, menu, 'el menu no cambia');
+    });
+  });
+
+  prueba('PRESET conserva el modo activo y restablece sus ajustes (manual 3.3)', () => {
+    A.modo(1);
+    A.menu('MOD_AMPT'); A.teclear('20', 'MHz/dBm');
+    igual(E().referenciaDbm, 20, 'referencia cambiada en NA');
+    A.tecla('btn-preset');
+    igual(E().modo, 'NA', 'modo tras PRESET');
+    esperar(E().referenciaDbm !== 20, 'la referencia vuelve a su valor por defecto');
+    esperar(A.barraSuperior().indexOf('Network Analyzer') === 0, 'barra superior: ' + A.barraSuperior());
+    A.modo(0);
+    A.tecla('btn-preset');
+    igual(E().modo, 'SPECTRUM', 'PRESET en Spectrum');
+    igual(E().menuActivo, 'Channel Power', 'menu tras PRESET');
+  });
+
+  // ---------- Fallos conocidos (auditoria). Al corregirlos, cambiar pendiente(...) por prueba(...) ----------
 
   // Un dataset del FSH guarda ajustes y traza (como el equipo real); se vigila que no crezca sin control
   prueba('Dataset: guarda la traza y tiene un tamano contenido', () => {
