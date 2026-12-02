@@ -2,7 +2,7 @@
  * y fallos conocidos todavia sin corregir (marcados como pendientes). */
 (function () {
   'use strict';
-  const { prueba, pendiente, esperar, igual, cerca, nota } = window.FSH4Pruebas;
+  const { prueba, pendiente, esperar, igual, cerca, entre, nota } = window.FSH4Pruebas;
   const A = window.FSH4Ayudas;
   const E = A.E;
   const Gr = () => window.FSH4Grafica;
@@ -109,6 +109,40 @@
     A.sk(3);
     cerca(E().spanMhz, 10, 1e-9, 'Last Span (MHz)');
     cerca(E().frecuenciaCentroGhz, 2.1, 1e-9, 'centro tras Last Span (GHz)');
+  });
+
+  prueba('SPAN: al reducirlo hace zoom; los marcadores conservan su frecuencia', () => {
+    window.FSH4Medidas.activar('Spectrum');                          // en Channel Power el span no pasa de 10 x canal
+    A.tecla('btn-freq'); A.teclear('837', 'MHz/dBm');
+    A.tecla('btn-span'); A.teclear('50', 'MHz/dBm');
+    const fMhz = (i) => { const e = E(); return e.frecuenciaCentroGhz * 1000 - e.spanMhz / 2 + (i / 630) * e.spanMhz; };
+    window.FSH4Estado.actualizar({ marcadores: [{ id: 1, tipo: 'M', indice: 200 }, { id: 2, tipo: 'M', indice: 440 }], marcadorActivoId: 2 });
+    window.FSH4Menus.refrescar();
+    const f1 = fMhz(200), f2 = fMhz(440);                            // 824.87 y 843.92 MHz
+    const pixel50 = 50 / 630;
+    // Tecleado con ENTER: 30 MHz
+    A.tecla('btn-span'); A.teclear('30', 'MHz/dBm');
+    cerca(E().spanMhz, 30, 1e-9, 'span');
+    const [m1, m2] = E().marcadores;
+    cerca(fMhz(m1.indice), f1, 30 / 630, 'M1 sigue en su frecuencia');
+    cerca(fMhz(m2.indice), f2, 30 / 630, 'M2 sigue en su frecuencia');
+    entre(m2.indice - m1.indice, 395, 405, 'separacion en pixeles: 240 x 50/30');
+    // El barrido nuevo cubre el rango nuevo: 822..852 MHz
+    const tr = A.traza();
+    igual(tr.length, 631, 'puntos de la traza');
+    cerca(fMhz(0), 822, 1e-6, 'inicio del eje (MHz)');
+    cerca(fMhz(630), 852, 1e-6, 'fin del eje (MHz)');
+    // Con la rueda (paso del 10 %): 27 MHz
+    A.tecla('btn-span'); window.FSH4Menus.ajustarPaso(-1);
+    cerca(E().spanMhz, 27, 1e-9, 'span con la rueda');
+    cerca(fMhz(E().marcadores[0].indice), f1, 27 / 630, 'M1 con la rueda');
+    // Volver a 50 MHz deja los marcadores exactamente donde estaban (sin acumular redondeo)
+    A.tecla('btn-span'); A.teclear('50', 'MHz/dBm');
+    igual(E().marcadores.map((m) => m.indice).join(','), '200,440', 'indices al volver a 50 MHz');
+    esperar(Math.abs(fMhz(200) - f1) < pixel50, 'M1 de vuelta');
+    // Un marcador que queda fuera del span va al borde
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    igual(E().marcadores.map((m) => m.indice).join(','), '0,630', 'fuera del span: a los bordes');
   });
 
   prueba('Softkeys sin implementar avisan en pantalla', () => {

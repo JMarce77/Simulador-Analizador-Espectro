@@ -873,6 +873,34 @@
     return Number(Math.max(20, porSpan, porRbw).toFixed(1));
   }
 
+  // Los marcadores conservan su frecuencia (o distancia, en DTF) al cambiar el span o el centro:
+  // con menos span se separan en pantalla. Se guardan como pixel (0..630, manual 5.2.6.8),
+  // asi que se recolocan cuando cambia el eje. m.valor guarda el valor exacto para que
+  // acercar y alejar varias veces no acumule el redondeo al pixel; si queda fuera, va al borde.
+  // Solo con la misma lista de marcadores y el mismo modo: al recuperar un dataset o volver
+  // a otro modo llegan marcadores y eje juntos, y no hay que moverlos.
+  let ejeAnteriorMarcadores = null;
+  function seguirMarcadores(estado) {
+    const eje = ejeMarcador(estado);
+    const firma = [estado.modo || 'SPECTRUM', !!estado.spanCero, eje.unidad].join('|');
+    const lista = Array.isArray(estado.marcadores) ? estado.marcadores : null;
+    const prev = ejeAnteriorMarcadores;
+    ejeAnteriorMarcadores = { inicio: eje.inicio, fin: eje.fin, firma, lista };
+    if (!prev || !lista || !lista.length || prev.lista !== lista || prev.firma !== firma) return;
+    if (prev.inicio === eje.inicio && prev.fin === eje.fin) return;
+    const anchoPrev = prev.fin - prev.inicio;
+    const ancho = eje.fin - eje.inicio;
+    if (!(anchoPrev > 0) || !(ancho > 0)) return;
+    const indiceEn = (ini, an, v) => Math.max(0, Math.min(630, Math.round(((v - ini) / an) * 630)));
+    lista.forEach((m) => {
+      if (typeof m.indice !== 'number') return;
+      const exacto = typeof m.valor === 'number' && indiceEn(prev.inicio, anchoPrev, m.valor) === m.indice;
+      const v = exacto ? m.valor : prev.inicio + (m.indice / 630) * anchoPrev;
+      m.valor = v;
+      m.indice = indiceEn(eje.inicio, ancho, v);
+    });
+  }
+
   function aplicarAcoplamientos(estado) {
     if (estado.rbwAuto) {
       estado.rbw = formatearHz(calcularRbwAutoHz(estado.spanMhz));
@@ -1581,6 +1609,7 @@
     if (!encendido) return;
 
     aplicarAcoplamientos(estado);
+    seguirMarcadores(estado);
 
     if (estado.modoOperacion === 'Channel Power' && global.FSH4Grafica && typeof global.FSH4Grafica.calcularPotenciaCanal === 'function') {
       estado.potenciaDbm = global.FSH4Grafica.calcularPotenciaCanal(estado);
