@@ -77,6 +77,17 @@
     global.FSH4Grafica.pausarBarrido(true);
     global.FSH4Grafica.fijarSemilla(0);
     global.FSH4Grafica.renderizar();
+    global.FSH4Grafica.limpiarErrorDibujo();
+  }
+
+  // El dibujo protegido no lanza excepciones: se consulta el error que haya registrado
+  function comprobarDibujo() {
+    const err = global.FSH4Grafica.ultimoErrorDibujo();
+    if (err) {
+      const e = new Error('error al dibujar la pantalla: ' + err.mensaje);
+      e.stack = err.pila;
+      throw e;
+    }
   }
 
   function ejecutar() {
@@ -90,6 +101,7 @@
         reiniciar();
         p.fn();
         global.FSH4Grafica.renderizar();   // un fallo al dibujar tambien cuenta
+        comprobarDibujo();
       } catch (e) {
         error = e;
       }

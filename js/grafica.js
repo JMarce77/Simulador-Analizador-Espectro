@@ -301,7 +301,7 @@
     ctx.restore();
   }
 
-  function renderSpectrumDisplay() {
+  function dibujarPantalla() {
     const canvas = document.getElementById('spectrumCanvas');
     const container = document.getElementById('grid-container');
     if (!canvas || !container) return;
@@ -859,6 +859,52 @@
     ctx.restore();
   }
 
+  // ---------- Dibujo protegido ----------
+  // Un error al dibujar (p. ej. en la pantalla de un modo) no debe congelar el simulador:
+  // se reinicia el contexto del canvas (la pila de save() queda vacia), se muestra el error
+  // en la pantalla y se registra en la consola una sola vez por mensaje distinto.
+  let errorDibujo = null;         // { mensaje, pila, veces }
+
+  function renderSpectrumDisplay() {
+    try {
+      dibujarPantalla();
+    } catch (e) {
+      const mensaje = (e && e.message) || String(e);
+      if (!errorDibujo || errorDibujo.mensaje !== mensaje) {
+        errorDibujo = { mensaje, pila: (e && e.stack) || '', veces: 0 };
+        if (global.console) global.console.error('FSH4: error al dibujar la pantalla', e);
+      }
+      errorDibujo.veces += 1;
+      pintarAvisoError(mensaje);
+    }
+  }
+
+  function pintarAvisoError(mensaje) {
+    const canvas = document.getElementById('spectrumCanvas');
+    if (!canvas) return;
+    try {
+      canvas.width = canvas.width;   // reinicia estado, transformacion y pila del contexto
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const dpr = Math.min(3, Math.max(2, Math.ceil(window.devicePixelRatio || 1)));
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = canvas.width / dpr;
+      ctx.fillStyle = '#010610';
+      ctx.fillRect(0, 0, w, canvas.height / dpr);
+      ctx.fillStyle = '#f87171';
+      ctx.font = '600 10px "Liberation Sans Narrow", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Display error', w / 2, 40);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '400 9px "Liberation Sans Narrow", Arial, sans-serif';
+      ctx.fillText(String(mensaje).slice(0, 90), w / 2, 56);
+      ctx.restore();
+    } catch (e2) {
+      // Si ni siquiera se puede avisar, no hay nada mas que hacer aqui
+    }
+  }
+
   // Numeracion de capturas "Screenshot####" desde 0000 (manual 3.6)
   let contadorCapturas = 0;
 
@@ -1228,17 +1274,23 @@
     const esperaMs = Math.max(220, Math.min(700, swtMs));
 
     temporizadorBarrido = setTimeout(() => {
-      const est = global.FSH4Estado ? global.FSH4Estado.obtener() : null;
-      if (!barridoPausado && est && est.encendido !== false && est.modoBarrido !== 'Single' && est.modoTraza !== 'View') {
-        semillaBarrido = (semillaBarrido + 1) % 100000;
-        renderSpectrumDisplay();
-        // Pitido en cada barrido que viola un limite (manual 5.2.8.2)
-        if (est.limiteResultado === 'Fail' && est.audioBeep !== false && global.FSH4Audio &&
-            typeof global.FSH4Audio.pitidoLimite === 'function') {
-          global.FSH4Audio.pitidoLimite();
+      // finally: el siguiente barrido se programa aunque algo falle en este
+      try {
+        const est = global.FSH4Estado ? global.FSH4Estado.obtener() : null;
+        if (!barridoPausado && est && est.encendido !== false && est.modoBarrido !== 'Single' && est.modoTraza !== 'View') {
+          semillaBarrido = (semillaBarrido + 1) % 100000;
+          renderSpectrumDisplay();
+          // Pitido en cada barrido que viola un limite (manual 5.2.8.2)
+          if (est.limiteResultado === 'Fail' && est.audioBeep !== false && global.FSH4Audio &&
+              typeof global.FSH4Audio.pitidoLimite === 'function') {
+            global.FSH4Audio.pitidoLimite();
+          }
         }
+      } catch (e) {
+        if (global.console) global.console.error('FSH4: error en el barrido continuo', e);
+      } finally {
+        programarBarridoContinuo();
       }
-      programarBarridoContinuo();
     }, esperaMs);
   }
 
@@ -1292,6 +1344,8 @@
     fijarSemilla: function (n) { semillaBarrido = Number(n) || 0; reiniciarTrazas(); },
     pausarBarrido: function (pausa) { barridoPausado = pausa !== false; },
     listaMarcadores: function () { return ultimaListaMarcadores.slice(); },
+    ultimoErrorDibujo: function () { return errorDibujo ? Object.assign({}, errorDibujo) : null; },
+    limpiarErrorDibujo: function () { errorDibujo = null; },
     formatearFrecuenciaMarcador: formatearFrecuenciaMarcador,
     dibujarLineaTraza: dibujarLineaTraza,
     formatearFrecuenciaCorta: formatearFrecuenciaCorta,

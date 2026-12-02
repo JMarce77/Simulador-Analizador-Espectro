@@ -56,6 +56,25 @@
     igual(Gr().listaMarcadores().length, 3, 'entradas con View List on');
   });
 
+  prueba('Un error al dibujar no congela la pantalla', () => {
+    const Mo = window.FSH4Modos;
+    const original = Mo.fuenteTraza;
+    Mo.fuenteTraza = () => { throw new Error('fallo simulado'); };
+    try {
+      Gr().renderizar();                    // no debe lanzar
+    } finally {
+      Mo.fuenteTraza = original;
+    }
+    const err = Gr().ultimoErrorDibujo();
+    esperar(err && err.mensaje === 'fallo simulado', 'el error debe quedar registrado');
+    Gr().limpiarErrorDibujo();
+    Gr().renderizar();
+    igual(Gr().ultimoErrorDibujo(), null, 'el siguiente dibujo funciona');
+    // El contexto no arrastra la escala del dibujo interrumpido
+    const tr = document.getElementById('spectrumCanvas').getContext('2d').getTransform();
+    igual(tr.a, 1, 'transformacion del canvas tras recuperarse');
+  });
+
   // ---------- Fallos conocidos (auditoria). Al corregirlos, cambiar pendiente(...) por prueba(...) ----------
 
   pendiente('DTF: el valor tecleado para el marcador es una distancia', 'auditoria: se interpreta como frecuencia', () => {
