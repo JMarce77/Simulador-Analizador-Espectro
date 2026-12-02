@@ -387,16 +387,38 @@
 
   const fmtMhz = global.FSH4Util.frecuenciaEnMhz;
 
+  // El panel tiene la altura del analizador y se alinea con el: se recalcula al abrirlo
+  // y al cambiar el tamaño de la ventana (la carcasa se escala para caber en ella).
+  function ajustarAlAnalizador() {
+    if (!panel) return;
+    const carcasa = document.getElementById('rs-fsh4-chassis');
+    if (!carcasa) return;
+    const r = carcasa.getBoundingClientRect();
+    if (r.height < 100) return;
+    panel.style.top = `${Math.max(0, r.top)}px`;
+    panel.style.height = `${Math.min(window.innerHeight, r.height)}px`;
+  }
+
   function construirPanel() {
     if (panel || !global.document || !document.body) return;
     panel = el('aside', { class: 'gen-panel', id: 'gen-panel', 'aria-label': 'Generador de escenarios RF' });
-    const pestana = el('button', { class: 'gen-tab', type: 'button', title: 'Generador de escenarios RF', text: 'GENERADOR RF', onclick: () => panel.classList.toggle('abierto') });
+    const pestana = el('button', {
+      class: 'gen-tab', type: 'button', title: 'Generador de escenarios RF', text: 'GENERADOR RF',
+      onclick: () => { ajustarAlAnalizador(); panel.classList.toggle('abierto'); }
+    });
     const cuerpo = el('div', { class: 'gen-body' });
     panel.appendChild(pestana);
     panel.appendChild(cuerpo);
     document.body.appendChild(panel);
     pintar();
+    ajustarAlAnalizador();
+    // Despues del ajuste de escala de la carcasa (registrado antes en la pagina)
+    global.addEventListener('resize', ajustarAlAnalizador);
+    global.addEventListener('load', ajustarAlAnalizador);
   }
+
+  // Pestaña visible del panel: 'escenario' | 'senales' | 'cable'
+  let pestanaActiva = 'escenario';
 
   function pintar() {
     if (!panel) return;
@@ -405,13 +427,14 @@
     const id = S().idEscenario();
     const entrada = entradaCatalogo(id);
     const esc = S().escenario();
+    if (pestanaActiva === 'cable' && !esc.cable) pestanaActiva = 'escenario';
 
-    // Cabecera y selector
+    // Cabecera y selector (siempre visibles)
     cuerpo.appendChild(el('div', { class: 'gen-titulo' }, [
       el('span', { text: 'Generador de escenarios RF' }),
       el('button', { class: 'gen-cerrar', type: 'button', title: 'Cerrar', text: '×', onclick: () => panel.classList.remove('abierto') })
     ]));
-    const sel = el('select', { class: 'gen-select', onchange: (ev) => { seleccionar(ev.target.value); pintar(); } });
+    const sel = el('select', { class: 'gen-select', title: 'Escenario', onchange: (ev) => { seleccionar(ev.target.value); pintar(); } });
     ['Referencia', 'Interferencia externa', 'Problema del emplazamiento'].forEach((cat) => {
       const grupo = el('optgroup', { label: cat === 'Referencia' ? 'Referencia' : cat === 'Interferencia externa' ? 'Interferencias externas' : 'Problemas del emplazamiento' });
       CATALOGO.filter((c) => c.categoria === cat).forEach((c) => {
@@ -421,22 +444,40 @@
       });
       sel.appendChild(grupo);
     });
-    cuerpo.appendChild(el('label', { class: 'gen-etq', text: 'Escenario' }));
     cuerpo.appendChild(sel);
 
+    // Pestañas: el contenido se reparte para que quepa en la altura del analizador
+    const pestanas = [
+      ['escenario', 'Escenario'],
+      ['senales', `Señales (${esc.emisores.length})`],
+      esc.cable ? ['cable', 'Cable'] : null
+    ].filter(Boolean);
+    const barra = el('div', { class: 'gen-pestanas', role: 'tablist' });
+    const paginas = {};
+    pestanas.forEach(([clave, texto]) => {
+      const b = el('button', {
+        class: `gen-pestana${clave === pestanaActiva ? ' activa' : ''}`, type: 'button', role: 'tab', text: texto,
+        onclick: () => { pestanaActiva = clave; pintar(); }
+      });
+      barra.appendChild(b);
+      paginas[clave] = el('div', { class: `gen-pagina${clave === pestanaActiva ? ' activa' : ''}`, role: 'tabpanel', 'data-pagina': clave });
+    });
+    cuerpo.appendChild(barra);
+
+    // Escenario: descripcion y configuracion del analizador
+    const pe = paginas.escenario;
     if (entrada) {
-      cuerpo.appendChild(el('p', { class: 'gen-desc', text: entrada.descripcion }));
-      cuerpo.appendChild(el('p', { class: 'gen-como' }, [el('b', { text: 'Cómo verlo: ' }), entrada.comoVerlo]));
+      pe.appendChild(el('p', { class: 'gen-desc', text: entrada.descripcion }));
+      pe.appendChild(el('p', { class: 'gen-como' }, [el('b', { text: 'Cómo verlo: ' }), entrada.comoVerlo]));
     }
     const estadoMsg = el('div', { class: 'gen-msg' });
-    cuerpo.appendChild(el('div', { class: 'gen-botones' }, [
+    pe.appendChild(el('div', { class: 'gen-botones' }, [
       entrada ? el('button', { class: 'gen-btn principal', type: 'button', text: 'Configurar analizador', onclick: () => { estadoMsg.textContent = aplicarSugerencia(entrada.sugerencia); } }) : null,
       entrada ? el('button', { class: 'gen-btn', type: 'button', text: 'Restaurar escenario', onclick: () => { restaurar(id); refrescarAnalizador(); pintar(); } }) : null
     ]));
-    cuerpo.appendChild(estadoMsg);
+    pe.appendChild(estadoMsg);
 
     // Señales
-    cuerpo.appendChild(el('h4', { text: `Señales en la entrada (${esc.emisores.length})` }));
     const lista = el('div', { class: 'gen-lista' });
     const grupos = {};
     esc.emisores.forEach((em, i) => {
@@ -447,13 +488,14 @@
       }
       lista.appendChild(filaSenal(em, i, esc));
     });
-    cuerpo.appendChild(lista);
-    cuerpo.appendChild(formNueva(esc));
+    paginas.senales.appendChild(lista);
+    paginas.senales.appendChild(formNueva(esc));
 
     // Cable y antena
-    if (esc.cable) cuerpo.appendChild(seccionCable(esc));
-  }
+    if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
 
+    pestanas.forEach(([clave]) => cuerpo.appendChild(paginas[clave]));
+  }
   function etiquetaOrigen(em) {
     const o = em.origen || 'Interferencia';
     const cls = o === 'BTS' ? 'bts' : o === 'Usuarios' ? 'ue' : o === 'Emplazamiento' ? 'emp' : o === 'Generador' ? 'gen' : 'int';
@@ -475,11 +517,17 @@
     chk.checked = !em.apagado;
     chk.addEventListener('change', () => { em.apagado = !chk.checked; fila.classList.toggle('apagada', em.apagado); cambio(); });
     const borrar = el('button', { class: 'gen-borrar', type: 'button', title: 'Quitar señal', text: '×', onclick: () => { esc.emisores.splice(i, 1); cambio(); pintar(); } });
-    fila.appendChild(el('div', { class: 'gen-fila1' }, [chk, el('span', { class: 'gen-nombre', text: em.nombre }), etiquetaOrigen(em), borrar]));
-
     const tipo = em.tipo === 'cw' ? 'CW' : em.tipo === 'ruido' ? `Ruido ${fmtMhz(em.anchoHz)}` : `${em.estandar || 'Banda'} ${fmtMhz(em.anchoHz)}`;
     const extra = comportamiento(em);
-    fila.appendChild(el('div', { class: 'gen-meta', text: `${tipo}${extra ? ' · ' + extra : ''}` }));
+    const meta = `${tipo}${extra ? ' · ' + extra : ''}`;
+    fila.title = `${em.nombre}\n${meta}`;
+    fila.appendChild(el('div', { class: 'gen-fila1' }, [
+      chk,
+      el('span', { class: 'gen-nombre', text: em.nombre }),
+      el('span', { class: 'gen-meta', text: meta }),
+      etiquetaOrigen(em),
+      borrar
+    ]));
 
     const derivado = !!em.pim;
     const freq = el('input', { type: 'number', step: '0.1', class: 'gen-num', title: 'Frecuencia central (MHz)' });
@@ -506,9 +554,9 @@
     slider.addEventListener('input', () => fijarPot(parseFloat(slider.value)));
     fila.appendChild(el('div', { class: 'gen-fila2' }, [
       el('label', {}, [freq, el('span', { text: 'MHz' })]),
-      el('label', {}, [pot, el('span', { text: 'dBm' })])
+      el('label', {}, [pot, el('span', { text: 'dBm' })]),
+      slider
     ]));
-    fila.appendChild(slider);
     return fila;
   }
 
@@ -527,17 +575,18 @@
       previo = v;
       cambio();
     });
-    fila.appendChild(el('div', { class: 'gen-fila1' }, [chk, el('span', { class: 'gen-nombre', text: nombre }), el('span', { class: 'gen-tag emp', text: 'Emplaz.' })]));
+    fila.appendChild(el('div', { class: 'gen-fila1' }, [chk, el('span', { class: 'gen-nombre', text: nombre }), el('span', { class: 'gen-meta', text: '' }), el('span', { class: 'gen-tag emp', text: 'Emplaz.' })]));
     setTimeout(() => {
       const m = miembros();
       if (m.length) {
         chk.checked = !m[0].apagado;
         fila.classList.toggle('apagada', !!m[0].apagado);
-        fila.querySelector('.gen-meta').textContent = `${m.length} rayas CW de ${fmtMhz(m[0].fcHz)} a ${fmtMhz(m[m.length - 1].fcHz)} · nivel relativo`;
+        const meta = `${m.length} rayas CW de ${fmtMhz(m[0].fcHz)} a ${fmtMhz(m[m.length - 1].fcHz)}`;
+        fila.querySelector('.gen-meta').textContent = meta;
+        fila.title = `${nombre}\n${meta}`;
       }
     }, 0);
-    fila.appendChild(el('div', { class: 'gen-meta', text: '' }));
-    fila.appendChild(ajuste);
+    fila.appendChild(el('div', { class: 'gen-fila2' }, [el('span', { class: 'gen-rel', text: 'Nivel relativo (dB)' }), ajuste]));
     return fila;
   }
 
