@@ -35,6 +35,7 @@
     modoTraza: 'Clear/Write',
     triggerFuente: 'Free Run',
     triggerVideoPct: 50,
+    triggerDelayMs: 0,           // retardo del disparo (manual 5.1.4.4)
     detector: 'RMS',
     potenciaDbm: -3.7,
     unidadPotencia: 'dBm',
@@ -61,7 +62,12 @@
     aclrRelativo: true,        // ACLR: Power Display relativo (dBc) o absoluto (manual 5.1.5.4)
     aclrLimites: false,        // ACLR: Check Channel Limits (manual 5.1.5.6)
     harmN: 2,                  // Harmonic Distortion: numero de armonicos, 2 a 6 (manual 5.1.7.1)
-    spgmHold: false,           // Spectrogram: Hold (manual 5.1.11.1)
+    spgmHold: false,
+    tdmaBurstMs: 0.5428,       // TDMA Power: longitud de rafaga (manual 5.1.4.2)
+    amUmbralDbm: -80,          // AM Modulation Depth: umbral de la portadora (manual 5.1.8.1)
+    espPortIniMhz: 2110,       // Spurious Emission: banda de la portadora (manual 5.1.9.1)
+    espPortFinMhz: 2170,
+    espLista: true,            // Spurious Emission: tabla de resultados (View List)           // Spectrogram: Hold (manual 5.1.11.1)
     busquedaLimitesOn: false,  // Search Limits (manual 5.2.6.7)
     busquedaInfGhz: null,      // null = inicio del span
     busquedaSupGhz: null,      // null = fin del span

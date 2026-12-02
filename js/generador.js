@@ -303,6 +303,47 @@
         }
         return { emisores, cable: cableBueno('LCF12-50J', 35), dut: dutFiltro() };
       }
+    },
+    {
+      id: 'gsm-tdma', categoria: 'Medidas guiadas', nombre: 'Móvil GSM 900 transmitiendo en una ranura (TDMA)',
+      descripcion: 'Un móvil GSM en el banco de pruebas (a través de un atenuador) transmite en una sola de las 8 ranuras de cada trama: ráfagas de 577 µs cada 4.615 ms. En el espectro la señal aparece a trozos; en el dominio del tiempo se ve cada ráfaga.',
+      comoVerlo: 'MEAS > Meas Mode > TDMA Power en 902.4 MHz: Zero Span, barrido de 1 ms y disparo de vídeo (SWEEP > Trigger). La potencia de la ráfaga es de unos -20 dBm; con Free Run la ráfaga aparece en cualquier sitio. En Spectrum, Max Hold completa la señal.',
+      sugerencia: { modo: 'SPECTRUM', freqGhz: 0.9024, spanMhz: 1, rbw: '1 MHz', refDbm: -10, medida: 'TDMA Power' },
+      crear: () => ({
+        emisores: [
+          gsm('Móvil GSM 900 (ranura 2)', 902.4, -20, 23, { origen: 'Usuarios', estandar: 'GSM UL', intermitente: { periodoS: 4.615e-3, ciclo: 0.125, desfaseS: 1.2e-3 } }),
+          gsm('GSM 900 BCCH', 947.4, -45, 23)
+        ],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutFiltro()
+      })
+    },
+    {
+      id: 'am-profundidad', categoria: 'Medidas guiadas', nombre: 'Transmisor AM de banda aérea: profundidad de modulación',
+      descripcion: 'Un transmisor de banda aérea (AM) en 125 MHz, en pruebas en el taller, modulado con un tono de 1 kHz al 60 %. Las bandas laterales quedan a ±1 kHz y unos 10.5 dB por debajo de la portadora.',
+      comoVerlo: 'MEAS > Meas Mode > AM Modulation Depth con span de 5 kHz y RBW de 100 Hz: el FSH pone M1 en la portadora y D2/D3 en las bandas laterales y calcula la profundidad (60 %). Con Adjust Settings se centra y ajusta solo.',
+      sugerencia: { modo: 'SPECTRUM', freqGhz: 0.125, spanMhz: 0.005, rbw: '100 Hz', refDbm: -20, medida: 'AM Modulation Depth' },
+      crear: () => ({
+        emisores: [cw('Transmisor AM 125 MHz', 125, -25, { origen: 'Generador', am: { fmHz: 1000, profundidadPct: 60 } })],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutFiltro()
+      })
+    },
+    {
+      id: 'bts-espurias', categoria: 'Medidas guiadas', nombre: 'Estación base UMTS con una espuria fuera de límites',
+      descripcion: 'Medida de espurias de una estación base UMTS 2100 de 43 dBm a través de un acoplador de 30 dB y un filtro de rechazo de 40 dB para la portadora. El oscilador local fuga en 1950 MHz con -8 dBm en el conector de la estación y supera el límite de -13 dBm de la categoría A. Las espurias del reloj (245.76 MHz) y del convertidor (2457.6 MHz) están dentro del límite.',
+      comoVerlo: 'MEAS > Meas Mode > Spurious Emission con Ref Offset de 30 dB (AMPT): barrido de 9 kHz a 3.6 GHz por tramos con RBW de 1 kHz a 1 MHz, banda de la portadora (2110-2170 MHz ± 12.5 MHz) excluida y una tabla con el pico de cada tramo. El tramo de 1 GHz a 2097.5 MHz falla.',
+      sugerencia: { modo: 'SPECTRUM', freqGhz: 1.8000045, spanMhz: 3599.991, rbw: '1 MHz', refDbm: -30, refOffsetDb: 30, medida: 'Spurious Emission' },
+      crear: () => ({
+        emisores: [
+          wcdma('UMTS 2100 (tras el filtro de rechazo)', 2140, -27, 123),
+          cw('Fuga del oscilador local', 1950, -38, { origen: 'BTS' }),
+          cw('Armónico del reloj de 61.44 MHz', 245.76, -66, { origen: 'BTS' }),
+          cw('Espuria del convertidor', 2457.6, -55, { origen: 'BTS' })
+        ],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutFiltro()
+      })
     }
   ];
 
@@ -359,10 +400,19 @@
     if (sug.rbw) Object.assign(cambios, { rbw: sug.rbw, rbwAuto: false });
     if (typeof sug.refDbm === 'number') Object.assign(cambios, { referenciaDbm: sug.refDbm, refPosicion: 10, rangoVerticalDb: modo === 'DTF' ? 50 : 100 });
     cambios.preamp = !!sug.preamp;
-    if (modo === 'SPECTRUM') Object.assign(cambios, { modoOperacion: 'Spectrum', estandarActivo: '', modoTraza: 'Clear/Write', mostrarLimitesCanal: false });
+    // Ref Offset: atenuacion o acoplador entre el equipo y el analizador (0 dB si no se indica)
+    cambios.refOffsetDb = typeof sug.refOffsetDb === 'number' ? sug.refOffsetDb : 0;
+    if (modo === 'SPECTRUM') Object.assign(cambios, { modoOperacion: 'Spectrum', estandarActivo: '', modoTraza: 'Clear/Write', mostrarLimitesCanal: false, spanCero: false });
     if (modo === 'IA') Object.assign(cambios, { traceMath: 'Off' });
     E.actualizar(cambios);
-    if (modo === 'SPECTRUM') Me.aplicarMenu('SPECTRUM');
+    if (modo === 'SPECTRUM' && sug.medida && global.FSH4Medidas) {
+      // Medida de MEAS > Meas Mode; despues se vuelven a aplicar el centro y el Ref Level
+      global.FSH4Medidas.activar(sug.medida);
+      const tras = { frecuenciaCentroGhz: sug.freqGhz };
+      if (typeof sug.refDbm === 'number') Object.assign(tras, { referenciaDbm: sug.refDbm });
+      if (sug.medida !== 'Spurious Emission') E.actualizar(tras);
+      else if (typeof sug.refDbm === 'number') E.actualizar({ referenciaDbm: sug.refDbm });
+    } else if (modo === 'SPECTRUM') Me.aplicarMenu('SPECTRUM');
     else Me.aplicarMenu(Me.menuRaiz(E.obtener()));
     refrescarAnalizador();
     return 'Analizador configurado';
@@ -582,19 +632,38 @@
         });
       }
     }
+    // Una medida de MEAS > Meas Mode ajusta ella misma span, RBW, detector... (manual 5.1)
+    if (sug.medida) {
+      pasos.push({
+        que: `Medida ${sug.medida}`,
+        como: `MEAS › Meas Mode › ${sug.medida}`,
+        hecho: (e) => enModo(e) && e.modoOperacion === sug.medida
+      });
+    }
     const f = frecuenciaParaTeclear(sug.freqGhz);
-    pasos.push({
-      que: `Frecuencia central ${f.n} ${f.u}`,
-      como: `FREQ › teclea ${f.n} › tecla ${f.u}`,
-      hecho: (e) => enModo(e) && casi(e.frecuenciaCentroGhz, sug.freqGhz, 1e-6)
-    });
+    if (sug.medida !== 'Spurious Emission') {
+      pasos.push({
+        que: `Frecuencia central ${f.n} ${f.u}`,
+        como: `FREQ › teclea ${f.n} › tecla ${f.u}`,
+        hecho: (e) => enModo(e) && casi(e.frecuenciaCentroGhz, sug.freqGhz, 1e-6)
+      });
+    }
     const s = spanParaTeclear(sug.spanMhz);
-    pasos.push({
-      que: `Span ${s.n} ${s.u}`,
-      como: `SPAN › teclea ${s.n} › tecla ${s.u}`,
-      hecho: (e) => enModo(e) && casi(e.spanMhz, sug.spanMhz, 1e-6)
-    });
-    if (sug.rbw) {
+    if (!sug.medida) {
+      pasos.push({
+        que: `Span ${s.n} ${s.u}`,
+        como: `SPAN › teclea ${s.n} › tecla ${s.u}`,
+        hecho: (e) => enModo(e) && casi(e.spanMhz, sug.spanMhz, 1e-6)
+      });
+    }
+    if (typeof sug.refOffsetDb === 'number' && sug.refOffsetDb !== 0) {
+      pasos.push({
+        que: `Ref Offset ${sug.refOffsetDb} dB (acoplador)`,
+        como: `AMPT › Ref Offset › teclea ${sug.refOffsetDb} › ENTER`,
+        hecho: (e) => enModo(e) && casi(Number(e.refOffsetDb) || 0, sug.refOffsetDb, 0.05)
+      });
+    }
+    if (sug.rbw && !sug.medida) {
       pasos.push({
         que: `RBW ${sug.rbw}`,
         como: `BW › RBW › ${sug.rbw}`,
@@ -899,9 +968,16 @@
     return el('span', { class: `gen-tag ${cls}`, text: o === 'Interferencia' ? 'Interf.' : o === 'Emplazamiento' ? 'Emplaz.' : o });
   }
 
+  function tiempoLegible(s) {
+    if (s < 1e-3) return `${+(s * 1e6).toFixed(1)} µs`;
+    if (s < 1) return `${+(s * 1e3).toFixed(3)} ms`;
+    return `${+s.toFixed(2)} s`;
+  }
+
   function comportamiento(em) {
     const t = [];
-    if (em.intermitente) t.push(`intermitente ${em.intermitente.periodoS} s`);
+    if (em.intermitente) t.push(Number(em.intermitente.periodoS) < 0.1 ? `ráfagas de ${tiempoLegible(em.intermitente.periodoS * em.intermitente.ciclo)} cada ${tiempoLegible(em.intermitente.periodoS)}` : `intermitente ${em.intermitente.periodoS} s`);
+    if (em.am) t.push(`AM ${em.am.profundidadPct} % con ${em.am.fmHz >= 1000 ? (em.am.fmHz / 1000) + ' kHz' : em.am.fmHz + ' Hz'}`);
     if (em.deriva) t.push(`deriva ±${Math.round(em.deriva.amplitudHz / 1e3)} kHz`);
     if (em.fluctuacionDb) t.push(`fluctúa ±${em.fluctuacionDb} dB`);
     if (em.pim) t.push('depende de f1 y f2');
@@ -997,7 +1073,7 @@
     const bw = el('input', { type: 'number', step: '0.1', value: '5', class: 'gen-num' });
     const pot = el('input', { type: 'number', step: '0.5', value: '-40', class: 'gen-num' });
     const comp = el('select', { class: 'gen-select' });
-    [['continua', 'Continua'], ['intermitente', 'Intermitente (ráfagas)'], ['deriva', 'Deriva de frecuencia (oscilación)'], ['fluctua', 'Nivel fluctuante'], ['armonicos', 'Con armónicos (2.º −30 dBc, 3.º −40 dBc)']]
+    [['continua', 'Continua'], ['intermitente', 'Intermitente (ráfagas)'], ['deriva', 'Deriva de frecuencia (oscilación)'], ['fluctua', 'Nivel fluctuante'], ['armonicos', 'Con armónicos (2.º −30 dBc, 3.º −40 dBc)'], ['am', 'Modulación AM (50 %, tono de 1 kHz)'], ['tdma', 'Ráfagas TDMA (1 ranura de 8, como GSM)']]
       .forEach((o) => comp.appendChild(el('option', { value: o[0], text: o[1] })));
     const filaBw = el('label', { class: 'gen-campo' }, ['Ancho (MHz)', bw]);
     const actualizarBw = () => { filaBw.style.display = TIPOS_NUEVA[tipo.value].bw ? '' : 'none'; };
@@ -1024,6 +1100,8 @@
       if (comp.value === 'deriva') em.deriva = { amplitudHz: 300e3, periodoS: 5 };
       if (comp.value === 'fluctua') em.fluctuacionDb = 4;
       if (comp.value === 'armonicos') em.armonicosDbc = [-30, -40];
+      if (comp.value === 'am') em.am = { fmHz: 1000, profundidadPct: 50 };
+      if (comp.value === 'tdma') em.intermitente = { periodoS: 4.615e-3, ciclo: 0.125 };
       esc.emisores.push(em);
       cambio();
       pintar();

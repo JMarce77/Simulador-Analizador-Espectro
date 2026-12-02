@@ -1350,6 +1350,8 @@
     semillaActual: function () { return semillaBarrido; },
     // Para las pruebas automaticas (tests/)
     fijarSemilla: function (n) { semillaBarrido = Number(n) || 0; reiniciarTrazas(); },
+    // Lo mismo que hace el temporizador: barrido nuevo que se acumula (Max Hold, Average...)
+    siguienteBarrido: function () { semillaBarrido = (semillaBarrido + 1) % 100000; },
     pausarBarrido: function (pausa) { barridoPausado = pausa !== false; },
     listaMarcadores: function () { return ultimaListaMarcadores.slice(); },
     ultimoErrorDibujo: function () { return errorDibujo ? Object.assign({}, errorDibujo) : null; },

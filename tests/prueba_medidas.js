@@ -7,6 +7,8 @@
   const E = A.E;
   const Med = () => window.FSH4Medidas;
   const G = () => window.FSH4Generador;
+  const Est = () => window.FSH4Estado;
+  const S = () => window.FSH4Senal;
 
   function medir(nombre) {
     A.tecla('btn-meas');
@@ -161,5 +163,151 @@
     medir('Spectrum');
     igual(E().menuActivo, 'Spectrum', 'Spectrum');
     esperar(window.FSH4Medidas.resultado() === null, 'Spectrum no tiene resultado de medida');
+  });
+
+  // ---------- TDMA Power (manual 5.1.4) ----------
+  const trazaEn = (t) => { fijarTiempo(t); return A.traza(); };
+
+  prueba('TDMA Power: rafaga GSM en Zero Span con disparo de video', () => {
+    G().seleccionar('gsm-tdma');
+    G().aplicarSugerencia();
+    igual(E().modoOperacion, 'TDMA Power', 'medida');
+    esperar(E().spanCero, 'Zero Span');
+    igual(E().estandarActivo, 'GSM', 'estandar GSM/EDGE por defecto');
+    igual(E().triggerFuente, 'Trace Video', 'disparo de video');
+    cerca(E().tiempoBarridoMs, 1, 1e-9, 'SWT 1 ms');
+    cerca(E().tdmaBurstMs, 0.5428, 1e-9, 'Burst Length');
+    // Con disparo, la rafaga (577 µs de 1 ms) empieza siempre al principio del barrido
+    [10, 10.0021, 10.0377].forEach((t0) => {
+      const t = trazaEn(t0);
+      esperar(t[2] > -25 && t[330] > -25, `rafaga al principio (t = ${t0}): ${t[2].toFixed(1)}`);
+      esperar(t[400] < -60 && t[620] < -60, `sin rafaga al final (t = ${t0})`);
+    });
+    const r = Med().resultado();
+    cerca(r.potenciaDbm, -20, 0.5, 'potencia de la rafaga (dBm)');
+    esperar(/^TDMA Power: -20\.\d dBm/.test(bannerTexto()), 'barra: ' + bannerTexto());
+    // Burst Length mas corto: la media sigue siendo la de la rafaga
+    A.sk(3); A.teclear('200', 'kHz');                                 // kHz = µs
+    cerca(E().tdmaBurstMs, 0.2, 1e-9, 'Burst Length 200 µs');
+    cerca(Med().resultado().potenciaDbm, -20, 0.5, 'potencia con 200 µs');
+    // Un Burst Length mas largo que la rafaga mete tiempo sin señal: la media baja
+    A.sk(3); A.teclear('1', 'MHz/dBm');                               // 1 ms = todo el barrido
+    esperar(Med().resultado().potenciaDbm < -22, 'media de todo el barrido: ' + Med().resultado().potenciaDbm.toFixed(1));
+  });
+
+  prueba('TDMA Power: Free Run, Trigger Delay y salida al teclear un span', () => {
+    G().seleccionar('gsm-tdma');
+    G().aplicarSugerencia();
+    A.tecla('btn-sweep'); A.sk(4);
+    esperar(A.opciones().indexOf('[X] Trace Video') >= 0, 'opciones de disparo: ' + A.opciones().join(' / '));
+    A.elegir('Free Run');
+    igual(E().triggerFuente, 'Free Run', 'Free Run');
+    // Sin disparo la rafaga cae donde le toca: en t = 10 s empieza hacia la mitad del barrido
+    const libre = trazaEn(10);
+    esperar(libre[2] < -60 && libre[600] > -25, 'rafaga desplazada sin disparo');
+    // Retardo del disparo: la rafaga se adelanta en pantalla y acaba antes
+    A.tecla('btn-sweep'); A.sk(4); A.elegir('Trace Video');
+    A.tecla('btn-sweep'); A.sk(4); A.elegir('Trigger Delay');
+    A.teclear('100', 'kHz');                                          // 100 µs
+    cerca(E().triggerDelayMs, 0.1, 1e-9, 'Trigger Delay');
+    const conRetardo = trazaEn(10);
+    esperar(conRetardo[2] > -25 && conRetardo[320] < -60, 'con 100 µs de retardo la rafaga acaba hacia 477 µs');
+    A.tecla('btn-sweep'); A.sk(4); A.elegir('Video Level');
+    A.teclear('70');
+    igual(E().triggerVideoPct, 70, 'Video Level');
+    // Teclear un span sale del dominio del tiempo y de la medida
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    esperar(!E().spanCero, 'span 10 MHz');
+    igual(E().modoOperacion, 'Spectrum', 'TDMA Power vuelve a Spectrum');
+  });
+
+  prueba('Rafagas TDMA en Spectrum: cada punto ve la rafaga en su instante; Max Hold la completa', () => {
+    G().seleccionar('gsm-tdma');
+    Est().actualizar({ frecuenciaCentroGhz: 0.9024, spanMhz: 1, rbw: '30 kHz', vbw: '100 kHz', rbwAuto: false, vbwAuto: false, detector: 'Max Peak', tiempoBarridoMs: 50, autoTiempoBarrido: false, referenciaDbm: -10 });
+    A.menu('SPECTRUM');
+    const centro = (t) => t.slice(270, 361);                          // ±72 kHz de la portadora
+    const encendidos = (t) => centro(t).filter((v) => v > -50).length / centro(t).length;
+    const f1 = encendidos(trazaEn(10));
+    entre(f1, 0.03, 0.3, 'fraccion de puntos con la rafaga en un barrido');
+    A.tecla('btn-trace'); A.sk(0); A.elegir('Max Hold');
+    // Un solo reloj que avanza (cambiar de reloj reinicia la traza, como un cambio de escenario)
+    const reloj = { t: 10 };
+    S().fijarReloj(() => reloj.t);
+    // (fijarSemilla reinicia las trazas; siguienteBarrido acumula como el temporizador)
+    for (let k = 0; k < 40; k++) { reloj.t = 10 + k * 0.0371; window.FSH4Grafica.siguienteBarrido(); window.FSH4Grafica.renderizar(); }
+    const t = window.FSH4Grafica.capturarTrazaActual();
+    esperar(encendidos(t) > 0.9, 'Max Hold completa la señal: ' + encendidos(t).toFixed(2));
+  });
+
+  // ---------- AM Modulation Depth (manual 5.1.8) ----------
+  prueba('AM Modulation Depth: portadora y bandas laterales de un tono al 60 %', () => {
+    G().seleccionar('am-profundidad');
+    G().aplicarSugerencia();
+    igual(E().modoOperacion, 'AM Modulation Depth', 'medida');
+    A.traza();
+    const r = Med().resultado();
+    esperar(r.encontrado, 'encuentra la señal AM');
+    cerca(r.portadora.f, 125e6, 20, 'M1 en la portadora');
+    cerca(r.inferior.df, -1000, 20, 'D2 a -1 kHz');
+    cerca(r.superior.df, 1000, 20, 'D3 a +1 kHz');
+    cerca(r.inferior.rel, 20 * Math.log10(0.3), 0.3, 'banda lateral (dBc)');
+    cerca(r.profundidadPct, 60, 1.5, 'profundidad (%)');
+    esperar(/^Mod Depth: 6\d\.\d %/.test(bannerTexto()), 'barra: ' + bannerTexto());
+    // Otra profundidad en el transmisor
+    G().escenario().emisores[0].am.profundidadPct = 30;
+    G().notificarCambio();
+    A.traza();
+    cerca(Med().resultado().profundidadPct, 30, 1, 'profundidad al 30 %');
+    // Umbral por encima de la portadora: no hay medida
+    A.sk(1); A.teclear('10', 'GHz/-dBm');                             // Threshold -10 dBm
+    cerca(E().amUmbralDbm, -10, 1e-9, 'Threshold');
+    esperar(!Med().resultado().encontrado, 'portadora bajo el umbral');
+    esperar(/No AM signal found/.test(bannerTexto()), 'aviso: ' + bannerTexto());
+  });
+
+  prueba('AM Modulation Depth: Adjust Settings centra la portadora y ajusta span y RBW', () => {
+    G().seleccionar('am-profundidad');
+    G().aplicarSugerencia();
+    Est().actualizar({ frecuenciaCentroGhz: 0.1250025, spanMhz: 0.02, rbw: '100 Hz', rbwAuto: false });
+    A.traza();
+    A.sk(2);                                                          // Adjust Settings
+    cerca(E().frecuenciaCentroGhz * 1e9, 125e6, 20, 'centro en la portadora (Hz)');
+    cerca(E().spanMhz * 1e6, 5000, 200, 'span = 5 x fm (Hz)');
+    igual(E().rbw, '100 Hz', 'RBW <= fm / 10');
+    A.traza();
+    cerca(Med().resultado().profundidadPct, 60, 1.5, 'profundidad tras ajustar');
+  });
+
+  // ---------- Spurious Emission (manual 5.1.9) ----------
+  prueba('Spurious Emission: rangos con su RBW, limite de -13 dBm y la fuga del oscilador local', () => {
+    G().seleccionar('bts-espurias');
+    G().aplicarSugerencia();
+    igual(E().modoOperacion, 'Spurious Emission', 'medida');
+    cerca(E().refOffsetDb, 30, 1e-9, 'Ref Offset del acoplador');
+    const t = A.traza();
+    const r = Med().resultado();
+    igual(r.tramos.length, 5, 'tramos (4 rangos, el de > 1 GHz partido por la portadora)');
+    igual(r.tramos.map((x) => x.rbw).join(','), '1 kHz,10 kHz,100 kHz,1 MHz,1 MHz', 'RBW de cada rango');
+    const lo = r.tramos[3];
+    cerca(lo.hastaHz, 2097.5e6, 1, 'el tramo acaba 12.5 MHz antes de la portadora');
+    cerca(lo.peor.fHz, 1950e6, 1e6, 'pico del tramo en la fuga del OL');
+    cerca(lo.peor.abs, -8, 1, 'nivel en el conector de la estacion (dBm)');
+    esperar(!lo.pasa, 'la fuga supera el limite');
+    cerca(r.tramos[2].peor.abs, -36, 1, 'armonico del reloj (dBm)');
+    esperar(r.tramos[2].pasa && r.tramos[4].pasa, 'el resto pasa');
+    esperar(!r.pasa, 'resultado global FAIL');
+    esperar(/^Limit Check: FAIL/.test(bannerTexto()), 'barra: ' + bannerTexto());
+    // Cada rango con su RBW: el ruido de 30 MHz-1 GHz (100 kHz) queda ~10 dB por debajo del de > 2.6 GHz (1 MHz)
+    const c = window.FSH4Util.rangoFisicoHz(E());
+    const idx = (f) => Math.round((f - c.inicio) / (c.fin - c.inicio) * (t.length - 1));
+    const mediana = (a, b) => { const v = t.slice(idx(a), idx(b)).sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+    entre(mediana(2.7e9, 3.5e9) - mediana(400e6, 900e6), 9, 17, 'ruido con RBW 1 MHz frente a 100 kHz (dB)');
+    // Si la banda de la portadora empieza en 1940 MHz, la fuga queda dentro de la exclusion
+    A.sk(2); A.teclear('1940', 'MHz/dBm');                            // Carrier Start
+    cerca(E().espPortIniMhz, 1940, 1e-9, 'Carrier Start');
+    esperar(Med().resultado().pasa, 'pasa con la fuga dentro de la banda excluida');
+    // View List quita la tabla
+    A.sk(4);
+    igual(E().espLista, false, 'View List');
   });
 })();

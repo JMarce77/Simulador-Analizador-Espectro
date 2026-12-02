@@ -217,10 +217,12 @@
         }),
         tecla('continuo', 'Cont\nSweep', () => global.FSH4Estado.actualizar({ modoBarrido: 'Continuous', estadoBarridoTexto: '' })),
         tecla('unico', 'Single\nSweep', () => global.FSH4Estado.actualizar({ modoBarrido: 'Single', estadoBarridoTexto: 'Single Sweep (Hold)' })),
-        tecla('disparo', 'Trigger', (e) => {
-          const actualIdx = fuentesTrigger.indexOf(e.triggerFuente);
-          global.FSH4Estado.actualizar({ triggerFuente: fuentesTrigger[(actualIdx + 1) % fuentesTrigger.length] });
-        }),
+        // Fuente de disparo, retardo y nivel del disparo de video (manual 5.1.4.4 y 5.2.4)
+        tecla('disparo', 'Trigger', (e) => abrirSubdesplegable('TRIGGER', 'Trigger', [
+          ...fuentesTrigger.map((f) => `${marca(e.triggerFuente === f)} ${f}`),
+          `Trigger Delay: ${formatearTiempoBarrido(Number(e.triggerDelayMs) || 0)}`,
+          `Video Level: ${Number(e.triggerVideoPct) || 50} %`
+        ], ''), conSub),
         sinImplementar('mas', 'More', 'More')
       ]
     },
@@ -448,6 +450,8 @@
 
   function cambiarSpan(estado, cambios, guardarAnterior) {
     const base = { vistaFrecuencia: 'center', spanCero: false };
+    // TDMA Power se mide en el dominio del tiempo: con un span vuelve a Spectrum
+    if (estado.modoOperacion === 'TDMA Power') Object.assign(base, { modoOperacion: 'Spectrum', estandarActivo: '' });
     if (guardarAnterior) {
       base.spanAnteriorMhz = Number(estado.spanMhz);
       base.centroAnteriorGhz = Number(estado.frecuenciaCentroGhz);
@@ -1017,6 +1021,12 @@
     },
     // Seleccion manual: el detector deja de depender del modo de traza
     DETECTOR: (op) => cerrarSub({ detector: op, detectorAuto: false }),
+    TRIGGER: (op) => {
+      const limpio = String(op).replace(/^\[[ X]\]\s*/, '');
+      if (limpio.indexOf('Trigger Delay') === 0) { abrirCampo('triggerDelayMs'); cerrarSub(); }
+      else if (limpio.indexOf('Video Level') === 0) { abrirCampo('triggerVideoPct'); cerrarSub(); }
+      else cerrarSub({ triggerFuente: limpio });
+    },
     RBW: (op) => cerrarSub({ rbw: op, rbwAuto: false }),
     VBW: (op) => cerrarSub({ vbw: op, vbwAuto: false }),
     UNIT: (op) => cerrarSub({ unidadEje: op }),
@@ -1333,7 +1343,10 @@
         if (!(val > 0)) { activarSpanCero(e); return; }
         let spanNuevo = Math.max(0.00001, Math.min(3600, val));
         if (e.modoOperacion === 'Channel Power') spanNuevo = acotarSpanPorCanal(spanNuevo, Number(e.anchoCanalMhz));
-        global.FSH4Estado.actualizar({ spanMhz: Number(spanNuevo.toFixed(6)), vistaFrecuencia: 'center', spanCero: false });
+        const cambios = { spanMhz: Number(spanNuevo.toFixed(6)), vistaFrecuencia: 'center', spanCero: false };
+        // TDMA Power se mide en el dominio del tiempo: con un span vuelve a Spectrum
+        if (e.modoOperacion === 'TDMA Power' && spanNuevo > 0) Object.assign(cambios, { modoOperacion: 'Spectrum', estandarActivo: '' });
+        global.FSH4Estado.actualizar(cambios);
       },
       paso: (direccion, porCursor, e) => {
         if (e.spanCero) return;
@@ -1443,6 +1456,24 @@
         const nuevo = Math.max(0.2, Math.min(1000000, actual + direccion * paso));
         global.FSH4Estado.actualizar({ tiempoBarridoMs: Number(nuevo.toFixed(2)), autoTiempoBarrido: false });
       }
+    },
+    // Retardo del disparo (manual 5.1.4.4): desplaza el barrido respecto al flanco
+    triggerDelayMs: {
+      etiqueta: 'Trigger Delay:',
+      magnitud: 'ms',
+      valor: (e) => formatearTiempoBarrido(Number(e.triggerDelayMs) || 0),
+      confirmar: (val) => global.FSH4Estado.actualizar({ triggerDelayMs: Number(Math.max(-1000, Math.min(100000, val)).toFixed(4)) }),
+      paso: (direccion, porCursor, e) => {
+        const swt = Number(e.tiempoBarridoMs) || 1;
+        global.FSH4Estado.actualizar({ triggerDelayMs: Number(((Number(e.triggerDelayMs) || 0) + direccion * swt / 50).toFixed(4)) });
+      }
+    },
+    // Nivel del disparo de video en % del eje vertical (manual 5.1.4.4: 50 % por defecto)
+    triggerVideoPct: {
+      etiqueta: 'Video Level:',
+      valor: (e) => `${Number(e.triggerVideoPct) || 50} %`,
+      confirmar: (val) => global.FSH4Estado.actualizar({ triggerVideoPct: Math.round(Math.max(5, Math.min(95, val))) }),
+      paso: (direccion, porCursor, e) => global.FSH4Estado.actualizar({ triggerVideoPct: Math.max(5, Math.min(95, (Number(e.triggerVideoPct) || 50) + direccion * 5)) })
     },
     cfStepMhz: {
       etiqueta: 'CF Step:',
@@ -1572,7 +1603,7 @@
     const bannerMedida = !propio && global.FSH4Medidas ? global.FSH4Medidas.banner(estado) : null;
     const powerBanner = document.querySelector('.lcd-power-banner');
     if (powerBanner) {
-      powerBanner.style.display = !propio && !estado.spanCero && (estado.modoOperacion === 'Channel Power' || bannerMedida) ? '' : 'none';
+      powerBanner.style.display = !propio && ((!estado.spanCero && estado.modoOperacion === 'Channel Power') || bannerMedida) ? '' : 'none';
     }
 
     // Puntos rojos: solo cuando el parametro NO esta acoplado/automatico (manual 5.2.2.4, 5.2.2.5, 5.2.3, 5.2.4.1)
@@ -1821,6 +1852,7 @@
       detector: estado.detector,
       tiempoBarridoMs: Number(estado.tiempoBarridoMs),
       triggerFuente: estado.triggerFuente,
+      triggerDelayMs: Number(estado.triggerDelayMs) || 0,
       marcadores: Array.isArray(estado.marcadores) ? estado.marcadores.map((m) => Object.assign({}, m)) : null,
       marcadorActivoId: estado.marcadorActivoId,
       traza: traza ? traza.slice() : null
@@ -1882,6 +1914,7 @@
       detector: ds.detector || 'Auto Peak',
       tiempoBarridoMs: ds.tiempoBarridoMs || 20,
       triggerFuente: ds.triggerFuente || 'Free Run',
+      triggerDelayMs: Number(ds.triggerDelayMs) || 0,
       marcadores: Array.isArray(ds.marcadores) ? ds.marcadores.map((m) => Object.assign({}, m)) : undefined,
       marcadorActivoId: ds.marcadorActivoId,
       ultimaTrazaCapturada: Array.isArray(ds.traza) ? ds.traza.slice() : null,
@@ -1999,6 +2032,7 @@
         modoBarrido: 'Continuous',
         modoTraza: 'Clear/Write',
         triggerFuente: 'Free Run',
+        triggerDelayMs: 0,
         detector: 'Auto Peak',
         frecuenciaCentroGhz: 1.8,
         spanMhz: 100,

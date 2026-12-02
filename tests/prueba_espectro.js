@@ -120,10 +120,6 @@
       igual(E().estadoBarridoTexto, nombre + ': not implemented in simulator', tecla + ' softkey ' + sk);
       igual(E().menuActivo, menu, 'el menu no cambia');
     });
-    // Medidas de la lista Meas Mode que el simulador aun no tiene
-    A.tecla('btn-meas'); A.sk(0); A.elegir('TDMA Power');
-    igual(E().estadoBarridoTexto, 'TDMA Power: not implemented in simulator', 'Meas Mode > TDMA Power');
-    igual(E().modoOperacion, 'Channel Power', 'la medida no cambia');
   });
 
   prueba('PRESET conserva el modo activo y restablece sus ajustes (manual 3.3)', () => {

@@ -121,13 +121,49 @@
     return lista;
   }
 
+  //   am: { fmHz, profundidadPct }                  modulacion AM con un tono de fmHz: dos bandas
+  //        laterales en fc ± fm con 20·log10(m/2) dBc (m = profundidad / 100).
+  function conModulacionAm(emisores) {
+    if (!emisores.some((em) => em.am)) return emisores;
+    const lista = emisores.slice();
+    emisores.forEach((em) => {
+      if (!em.am) return;
+      const m = Math.max(0, Math.min(100, Number(em.am.profundidadPct) || 0)) / 100;
+      const fm = Math.abs(Number(em.am.fmHz) || 0);
+      if (!(m > 0 && fm > 0)) return;
+      const p = em.potenciaDbm + 20 * Math.log10(m / 2);
+      [-1, 1].forEach((lado) => lista.push({
+        nombre: `${em.nombre} (AM ${lado < 0 ? 'LSB' : 'USB'})`, tipo: 'cw', origen: em.origen,
+        fcHz: em.fcHz + lado * fm, anchoHz: 0, potenciaDbm: p, apagado: em.apagado, bandaLateralDe: em.nombre
+      }));
+    });
+    return lista;
+  }
+
   // Escenario con el estado de cada emisor en el instante t (por defecto, ahora)
-  // (primero la variacion en el tiempo y despues los armonicos, que siguen a su portadora)
+  // (primero la variacion en el tiempo y despues las bandas laterales AM y los armonicos,
+  // que siguen a su portadora)
   function escenarioEfectivo(esc, t) {
     const e = esc || escenario();
     const variados = variarEmisores(e, t);
-    const finales = conArmonicos(variados);
+    const finales = conArmonicos(conModulacionAm(variados));
     return finales === e.emisores ? e : Object.assign({}, e, { emisores: finales });
+  }
+
+  // Rafagas: intermitente = { periodoS, ciclo (fraccion encendida), desfaseS }.
+  // El periodo puede ser de microsegundos (ranuras TDMA de GSM: 4.615 ms y 1/8 de ciclo).
+  function enRafaga(int, t) {
+    const per = Math.max(1e-6, Number(int.periodoS) || 1);
+    const fase = (((t + (int.desfaseS || 0)) % per) + per) % per / per;
+    return fase < int.ciclo;
+  }
+  // Ultimo flanco de subida (o de bajada) de una rafaga en o antes del instante t
+  function ultimoFlanco(int, t, bajada) {
+    const per = Math.max(1e-6, Number(int.periodoS) || 1);
+    const desf = int.desfaseS || 0;
+    let t0 = t - ((((t + desf) % per) + per) % per);          // inicio del periodo actual
+    if (bajada) { t0 += int.ciclo * per; if (t0 > t) t0 -= per; }
+    return t0;
   }
 
   function variarEmisores(e, t) {
@@ -146,11 +182,7 @@
             c.potenciaDbm = em.pim.baseDbm + em.pim.m * (a.potenciaDbm - em.pim.refA) + em.pim.n * (b.potenciaDbm - em.pim.refB);
           }
         }
-        if (em.intermitente) {
-          const per = Math.max(0.05, em.intermitente.periodoS);
-          const fase = (((t + (em.intermitente.desfaseS || 0)) % per) + per) % per / per;
-          if (fase >= em.intermitente.ciclo) c.apagado = true;
-        }
+        if (em.intermitente && !enRafaga(em.intermitente, t)) c.apagado = true;
         if (em.deriva) c.fcHz = em.fcHz + em.deriva.amplitudHz * Math.sin((2 * Math.PI * t) / Math.max(0.1, em.deriva.periodoS));
         if (em.fluctuacionDb) c.potenciaDbm = c.potenciaDbm + em.fluctuacionDb * Math.sin((2 * Math.PI * t) / 5.3 + (em.fcHz % 7));
         return c;
@@ -511,9 +543,12 @@
     const detector = estado.detector || 'Auto Peak';
     const paso = n > 1 ? (finHz - inicioHz) / (n - 1) : 0;
     // Escenario compilado una vez para todo el barrido: solo lo que cae en el span
-    // (las submuestras llegan medio paso mas alla de cada extremo)
-    const esc = compilar(escenarioMedido(estado), rbw, inicioHz - Math.abs(paso) / 2, finHz + Math.abs(paso) / 2,
-      dbmAMw(danlMinimoDbmHz(estado) + bnDb));
+    // (las submuestras llegan medio paso mas alla de cada extremo). Las rafagas mas rapidas
+    // que el barrido (ranuras TDMA) se ven encendidas o apagadas segun el instante de cada punto.
+    const swtS = Math.max(1e-6, (Number(estado.tiempoBarridoMs) || 100) / 1000);
+    const partido = partirRafagas(estado, rbw, inicioHz - Math.abs(paso) / 2, finHz + Math.abs(paso) / 2,
+      dbmAMw(danlMinimoDbmHz(estado) + bnDb), (em) => Number(em.intermitente.periodoS) < swtS);
+    const tInicio = tiempoS() - swtS;
     // Submuestras por pixel para no perder señales estrechas entre pixeles
     const nSub = Math.max(1, Math.min(12, Math.ceil(Math.abs(paso) / (rbw / 2))));
     const nMuestras = Math.max(nSub, 4);
@@ -530,13 +565,14 @@
     for (let i = 0; i < n; i++) {
       const f0 = inicioHz + i * paso;
       const ruidoMw = ruidoRbw(f0);
+      const activas = partido.activas(tInicio + (n > 1 ? (swtS * i) / (n - 1) : 0));
       let max = -Infinity;
       let min = Infinity;
       let suma = 0;
       let muestraCentral = 0;
       for (let k = 0; k < nMuestras; k++) {
         const fk = nMuestras === 1 ? f0 : f0 + paso * ((k + 0.5) / nMuestras - 0.5);
-        const p = potenciaEnRbw(fk, rbw, esc);
+        const p = partido.potencia(fk, activas);
         const v = p.cw + (p.ruidosa + ruidoMw) * exponencialPromediada();
         if (v > max) max = v;
         if (v < min) min = v;
@@ -553,9 +589,60 @@
     return salida;
   }
 
+  // Separa del escenario los emisores con rafagas que elige `elegir` (em -> bool): el resto se
+  // compila una vez (con la distorsion propia del analizador) y cada rafaga aparte, para sumarla
+  // solo en los instantes en que esta encendida. Sin rafagas elegidas equivale a escenarioMedido.
+  //   activas(t)          indices de las rafagas encendidas en t
+  //   potencia(f, activas) potencia en el RBW (como potenciaEnRbw)
+  function partirRafagas(estado, rbw, inicioHz, finHz, sueloMw, elegir) {
+    const base = escenario();
+    const rafagas = base.emisores.filter((em) => !em.apagado && em.intermitente && elegir(em));
+    const efectivo = escenarioEfectivo();
+    let fijo;
+    let partes = [];
+    if (!rafagas.length) {
+      fijo = compilar(conDistorsionPropia(efectivo, estado), rbw, inicioHz, finHz, sueloMw);
+    } else {
+      const nombres = new Set(rafagas.map((em) => em.nombre));
+      const resto = efectivo.emisores.filter((em) => !nombres.has(em.nombre) && !nombres.has(em.armonicoDe) && !nombres.has(em.bandaLateralDe));
+      fijo = compilar(conDistorsionPropia(Object.assign({}, efectivo, { emisores: resto }), estado), rbw, inicioHz, finHz, sueloMw);
+      partes = rafagas.map((em) => ({
+        int: em.intermitente,
+        c: compilar(escenarioEfectivo({ emisores: [Object.assign({}, em, { intermitente: null })] }), rbw, inicioHz, finHz, sueloMw)
+      }));
+    }
+    const ninguna = [];
+    return {
+      rafagas,
+      activas: (t) => (partes.length ? partes.map((p, i) => (enRafaga(p.int, t) ? i : -1)).filter((i) => i >= 0) : ninguna),
+      potencia: (f, activas) => {
+        const p = potenciaEnRbw(f, rbw, fijo);
+        if (!activas.length) return p;
+        let cw = p.cw;
+        let ruidosa = p.ruidosa;
+        activas.forEach((i) => { const q = potenciaEnRbw(f, rbw, partes[i].c); cw += q.cw; ruidosa += q.ruidosa; });
+        return { cw, ruidosa };
+      }
+    };
+  }
+
+  // Nivel (dBm) de la linea del disparo de video: triggerVideoPct % del eje vertical (manual 5.1.4.4)
+  function nivelDisparoVideoDbm(estado) {
+    const rango = Number(estado.rangoVerticalDb) || 100;
+    const refPos = Number.isFinite(Number(estado.refPosicion)) ? Number(estado.refPosicion) : 10;
+    const sup = Number(estado.referenciaDbm) + ((10 - refPos) / 10) * rango;
+    const pct = Math.max(5, Math.min(95, Number(estado.triggerVideoPct) || 50));
+    return sup - (1 - pct / 100) * rango;
+  }
+
   // Zero span (manual 5.2.1.5): potencia en la frecuencia central a lo largo del tiempo.
-  // n puntos repartidos en el sweep time que termina en el instante actual; cada punto ve
-  // los emisores tal como estan en su instante (rafagas, deriva, fluctuacion).
+  // n puntos repartidos en el sweep time; cada punto ve los emisores tal como estan en su
+  // instante (rafagas, deriva, fluctuacion).
+  //  - Free Run: el barrido termina en el instante actual.
+  //  - Trace Video: empieza en el ultimo flanco de subida que cruza la linea de disparo.
+  //  - External Rise / Fall: empieza en el ultimo flanco de la rafaga que se mide (la que mas
+  //    potencia aporta en la frecuencia central), como si el equipo diera su señal de disparo.
+  //  En todos los casos con disparo se suma el retardo (Trigger Delay). Sin flanco: Free Run.
   function barridoTiempo(estado, fHz, n, semilla) {
     const rnd = crearAleatorio(semilla);
     const rbw = Math.max(1, parsearHz(estado.rbw, 30e3));
@@ -563,14 +650,44 @@
     const ruidoMw = dbmAMw(danlDbmHz(estado, fHz) + 10 * Math.log10(rbw * ENBW_GAUSS));
     const mVideo = Math.max(1, Math.min(20, Math.round(rbw / vbw)));
     const swtS = Math.max(1e-6, (Number(estado.tiempoBarridoMs) || 100) / 1000);
-    const fin = tiempoS();
-    const inicio = fin - swtS;
-    // Sin emisores que cambien con el tiempo, el escenario es el mismo en todos los puntos
-    const fijo = escenario().emisores.some(esVariable) ? null : compilar(escenarioMedido(estado), rbw, fHz, fHz, 0);
+    const ahora = tiempoS();
+    // Si solo hay rafagas (sin deriva ni fluctuacion) se evalua rapido: parte fija + rafagas
+    const otrasVariaciones = escenario().emisores.some((em) => !em.apagado && (em.deriva || em.fluctuacionDb || em.pim));
+    const partido = otrasVariaciones ? null : partirRafagas(estado, rbw, fHz, fHz, 0, () => true);
+    const potenciaEn = (t) => (partido ? partido.potencia(fHz, partido.activas(t)) : potenciaEnRbw(fHz, rbw, escenarioMedido(estado, t)));
+    const nivelEn = (t) => { const p = potenciaEn(t); return mwADbm(p.cw + p.ruidosa + ruidoMw); };
+
+    let inicio = ahora - swtS;
+    const fuente = estado.triggerFuente || 'Free Run';
+    const retardoS = (Number(estado.triggerDelayMs) || 0) / 1000;
+    let flanco = null;
+    if (fuente === 'Trace Video') {
+      const umbral = nivelDisparoVideoDbm(estado);
+      const dt = swtS / Math.max(1, n - 1);
+      let despues = nivelEn(ahora);
+      const maxPasos = partido ? 4000 : 600;          // evaluar el escenario completo cuesta mas
+      for (let k = 1; k <= maxPasos && flanco === null; k++) {
+        const t = ahora - k * dt;
+        const v = nivelEn(t);
+        if (v < umbral && despues >= umbral) flanco = t + dt;
+        despues = v;
+      }
+    } else if (fuente === 'External Rise' || fuente === 'External Fall') {
+      const candidatas = escenario().emisores.filter((em) => !em.apagado && em.intermitente);
+      let mejor = null;
+      candidatas.forEach((em) => {
+        const p = potenciaEnRbw(fHz, rbw, escenarioEfectivo({ emisores: [Object.assign({}, em, { intermitente: null })] }));
+        const v = p.cw + p.ruidosa;
+        if (!mejor || v > mejor.v) mejor = { em, v };
+      });
+      if (mejor) flanco = ultimoFlanco(mejor.em.intermitente, ahora, fuente === 'External Fall');
+    }
+    if (flanco !== null) inicio = flanco + retardoS;
+
     const salida = new Array(n);
     for (let i = 0; i < n; i++) {
       const t = inicio + (n > 1 ? (swtS * i) / (n - 1) : 0);
-      const p = potenciaEnRbw(fHz, rbw, fijo || escenarioMedido(estado, t));
+      const p = potenciaEn(t);
       let s = 0;
       for (let k = 0; k < mVideo; k++) s += -Math.log(rnd());
       salida[i] = mwADbm(p.cw + (p.ruidosa + ruidoMw) * (s / mVideo));
@@ -717,6 +834,8 @@
     // imperfecciones del analizador (hoja de datos)
     escenarioMedido,
     sobrecarga,
+    nivelDisparoVideoDbm,
+    enRafaga,
     toiDbm,
     shiDbm,
     ruidoFaseDbcHz,

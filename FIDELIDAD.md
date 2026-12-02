@@ -73,6 +73,20 @@ Cómo se usan las cifras:
 - Solo se muestran en el modo Spectrum.
 - El texto del equipo real puede ser distinto: el manual solo dice que la zona de "overload information" está en el diagrama.
 
+**Señales a ráfagas (TDMA)**
+- Las ráfagas son rectangulares: se encienden y se apagan sin rampa de potencia ni ensanchamiento espectral en los flancos.
+- En Spectrum cada punto del barrido ve la señal en su propio instante, así que una ráfaga más corta que el barrido aparece a trozos. Con Max Hold se completa.
+- El disparo de vídeo busca el último flanco de subida con el nivel de Video Level. El disparo externo (External Rise/Fall) se sincroniza con la ráfaga más fuerte, como si el generador diera la señal de sincronismo.
+
+**Medidas de Meas Mode añadidas**
+- TDMA Power: potencia RMS media entre el disparo y el final de Burst Length. Solo tiene el estándar GSM (ranura de 542.8 µs, barrido de 1 ms).
+- AM Modulation Depth: el modelo de AM es un único tono modulador, representado por dos bandas laterales CW. La profundidad se calcula con la media de las dos bandas laterales respecto a la portadora. En Zero Span no se dibuja la envolvente.
+- Spurious Emission:
+  - Rangos y RBW de la Categoría A de la ITU-R SM.329 (1 kHz, 10 kHz, 100 kHz y 1 MHz), con un límite único de −13 dBm.
+  - Se mide hasta 3.6 GHz (el límite del FSH4), no hasta 12.75 GHz.
+  - Se excluye la banda de la portadora (Carrier Start–Stop) y 12.5 MHz más a cada lado.
+  - Las tablas de límites de cada estándar del equipo real no están reproducidas.
+
 **Medidor de potencia**
 - El modo Power Meter usa el mismo DANL, pero no la distorsión ni la compresión del analizador.
 
