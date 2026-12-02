@@ -466,6 +466,10 @@
     datasetsTeclaUsuario.forEach((ds, i) => {
       opciones.push(`User-Pref ${i + 1}: ${ds ? ds.nombre : '(none)'}`);
     });
+    // Preset definido por el usuario (manual 3.3)
+    const pd = preferenciasUsuario.presetDataset;
+    opciones.push(`Preset Dataset: ${pd ? pd.nombre : '(none)'}`);
+    opciones.push(`Preset Mode: ${preferenciasUsuario.presetModo}`);
     abrirSubdesplegable('USER_PREF', 'User Preference', opciones, '');
   }
 
@@ -669,7 +673,9 @@
   // Preferencias de usuario (SETUP > User Preference). Se conservan tras PRESET.
   const preferenciasUsuario = {
     capturaFormato: 'PNG',   // Capture Screen Format: PNG | JPG (manual 3.6)
-    capturaDataset: false    // Capture Dataset: la tecla de captura guarda tambien un dataset (manual 3.9.1.4)
+    capturaDataset: false,   // Capture Dataset: la tecla de captura guarda tambien un dataset (manual 3.9.1.4)
+    presetDataset: null,     // Preset Dataset: dataset que carga PRESET (manual 3.3)
+    presetModo: 'Default'    // Preset Mode: 'Default' (fabrica) | 'User Defined' (Preset Dataset)
   };
 
   let menuActualKey = 'CH_POWER';
@@ -981,6 +987,17 @@
   }
 
   // Lista de datasets para asignar a User-Pref n: ninguno, los de ejemplo y los guardados
+  // Lista de datasets para el Preset Dataset: ninguno, los de ejemplo y los guardados
+  let candidatosPreset = [];
+  function abrirSelectorPreset() {
+    const estado = global.FSH4Estado.obtener();
+    const guardados = Array.isArray(estado.datasetsGuardados) ? estado.datasetsGuardados : [];
+    candidatosPreset = [null].concat(datasetsEjemploUsuario, guardados);
+    const actual = preferenciasUsuario.presetDataset;
+    abrirSubdesplegable('PRESET_DS', 'Preset Dataset', candidatosPreset.map((ds) => (ds ? ds.nombre : '(none)')),
+      actual ? actual.nombre : '(none)');
+  }
+
   function abrirSelectorUserPref(indiceTecla) {
     const estado = global.FSH4Estado.obtener();
     const guardados = Array.isArray(estado.datasetsGuardados) ? estado.datasetsGuardados : [];
@@ -1071,12 +1088,29 @@
         abrirSelectorUserPref(Number(mUser[1]) - 1);
         return;
       }
+      if (op.indexOf('Preset Dataset') === 0) {
+        abrirSelectorPreset();
+        return;
+      }
+      if (op.indexOf('Preset Mode') === 0) {
+        abrirSubdesplegable('PRESET_MODE', 'Preset Mode', ['Default', 'User Defined'], preferenciasUsuario.presetModo);
+        return;
+      }
       if (op.indexOf('Capture Screen Format') === 0) {
         preferenciasUsuario.capturaFormato = preferenciasUsuario.capturaFormato === 'PNG' ? 'JPG' : 'PNG';
       } else if (op.indexOf('Capture Dataset') >= 0) {
         preferenciasUsuario.capturaDataset = !preferenciasUsuario.capturaDataset;
       }
       cerrarSub();
+    },
+    PRESET_DS: (op, sub) => {
+      const idx = sub.opciones.indexOf(op);
+      preferenciasUsuario.presetDataset = idx > 0 ? candidatosPreset[idx] : null;
+      cerrarSub({ estadoBarridoTexto: `Preset Dataset: ${idx > 0 ? op : 'none'}` });
+    },
+    PRESET_MODE: (op) => {
+      preferenciasUsuario.presetModo = op === 'User Defined' ? 'User Defined' : 'Default';
+      cerrarSub({ estadoBarridoTexto: `Preset Mode: ${preferenciasUsuario.presetModo}` });
     },
     USER_PREF_DS: (op, sub) => {
       const idx = sub.opciones.indexOf(op);
@@ -2252,14 +2286,20 @@
       btnPreset.addEventListener('click', () => {
         if (!estaEncendido()) return;
         // Manual 3.3: el preset devuelve todos los ajustes a su estado por defecto, y ese
-        // estado por defecto es el del modo de funcionamiento activo (no se sale del modo)
+        // estado por defecto es el del modo de funcionamiento activo (no se sale del modo).
+        // Con Preset Mode "User Defined" se cargan ademas los ajustes del Preset Dataset.
         const modoActual = global.FSH4Estado.obtener().modo || 'SPECTRUM';
         global.FSH4Estado.restablecer();
         if (modos()) modos().reiniciar();
         limpiarBuffer();
         campoAbierto = false;
         parametroSeleccionado = 'anchoCanalMhz';
-        if (modoActual !== 'SPECTRUM' && modos()) {
+        const dsPreset = preferenciasUsuario.presetModo === 'User Defined' ? preferenciasUsuario.presetDataset : null;
+        if (dsPreset) {
+          aplicarDataset(dsPreset);
+          global.FSH4Estado.actualizar({ estadoBarridoTexto: `Preset: ${dsPreset.nombre}` });
+          aplicarMenu(menuRaiz(global.FSH4Estado.obtener()));
+        } else if (modoActual !== 'SPECTRUM' && modos()) {
           modos().activar(modoActual);
         } else {
           aplicarMenu('CH_POWER');

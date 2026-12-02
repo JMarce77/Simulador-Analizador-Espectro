@@ -127,6 +127,36 @@
     igual(E().menuActivo, 'Channel Power', 'menu tras PRESET');
   });
 
+  prueba('PRESET con Preset Dataset y Preset Mode "User Defined" (manual 3.3)', () => {
+    const preferencia = (texto) => {
+      A.tecla('btn-setup'); A.sk(2);
+      A.elegir(texto);
+    };
+    try {
+      // Dataset con una configuracion reconocible
+      window.FSH4Estado.actualizar({ frecuenciaCentroGhz: 0.9, spanMhz: 20 });
+      A.menu('SAVE_RECALL'); A.sk(0);
+      const nombre = E().datasetsGuardados[E().datasetsGuardados.length - 1].nombre;
+      preferencia('Preset Dataset'); A.elegir(nombre);
+      esperar(A.opciones().length === 0, 'el selector se cierra');
+      // Con Preset Mode "Default" el PRESET sigue siendo el de fabrica
+      A.tecla('btn-preset');
+      cerca(E().frecuenciaCentroGhz, 2.1, 1e-9, 'PRESET de fabrica (GHz)');
+      preferencia('Preset Mode'); A.elegir('User Defined');
+      A.tecla('btn-setup'); A.sk(2);
+      esperar(A.opciones().indexOf('Preset Dataset: ' + nombre) >= 0, 'opciones: ' + A.opciones().join(' / '));
+      esperar(A.opciones().indexOf('Preset Mode: User Defined') >= 0, 'Preset Mode en la lista');
+      window.FSH4Menus.cancelar();
+      A.tecla('btn-preset');
+      cerca(E().frecuenciaCentroGhz, 0.9, 1e-9, 'PRESET carga el dataset (GHz)');
+      cerca(E().spanMhz, 20, 1e-9, 'span del dataset (MHz)');
+      igual(E().estadoBarridoTexto, 'Preset: ' + nombre, 'mensaje');
+    } finally {
+      window.FSH4Menus.cancelar();
+      preferencia('Preset Mode'); A.elegir('Default');
+    }
+  });
+
   // ---------- Fallos conocidos (auditoria). Al corregirlos, cambiar pendiente(...) por prueba(...) ----------
 
   // Un dataset del FSH guarda ajustes y traza (como el equipo real); se vigila que no crezca sin control
