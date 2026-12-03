@@ -563,7 +563,8 @@
       objetivoLibre,
       importados: CATALOGO.filter((c) => c.importado).map((c) => c.original),
       modificados,
-      salidaRf: S().salidaRf()
+      salidaRf: S().salidaRf(),
+      cadenaRx: cadenaGuardable()
     };
   }
 
@@ -579,9 +580,18 @@
     });
     if (Number.isInteger(g.objetivoLibre)) objetivoLibre = g.objetivoLibre;
     if (typeof g.salidaRf === 'boolean') S().fijarSalidaRf(g.salidaRf);
+    if (g.cadenaRx && typeof g.cadenaRx === 'object') S().fijarCadenaRx(g.cadenaRx);
     if (g.id && entradaCatalogo(g.id)) S().seleccionarEscenario(g.id);
     refrescarAnalizador();
     pintar();
+  }
+
+  // Ajustes de la cadena de recepcion que se guardan (sin los valores calculados)
+  function cadenaGuardable() {
+    const c = S().cadenaRx();
+    const out = {};
+    ['yagi', 'gananciaDbi', 'bypass', 'f0Hz', 'anchoHz', 'tipo', 'orden', 'rizadoDb', 'comoDut'].forEach((k) => { out[k] = c[k]; });
+    return out;
   }
 
   function descargarEscenario() {
@@ -887,7 +897,8 @@
     const pestanas = [
       ['escenario', 'Escenario'],
       ['senales', `Señales (${esc.emisores.length})`],
-      esc.cable ? ['cable', 'Cable'] : null
+      esc.cable ? ['cable', 'Cable'] : null,
+      ['recepcion', 'Antena / BPF']
     ].filter(Boolean);
     const barra = el('div', { class: 'gen-pestanas', role: 'tablist' });
     const paginas = {};
@@ -957,26 +968,37 @@
 
     // Cable y antena
     if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
+    paginas.recepcion.appendChild(seccionRecepcion());
 
     pestanas.forEach(([clave]) => cuerpo.appendChild(paginas[clave]));
 
-    // Esquema de conexion: salida del generador -> cable -> entrada RF del FSH4
+    // Esquema de conexion: generador -> [Yagi] -> BPF-1 -> cable -> entrada RF del FSH4
+    const cad = S().cadenaRx();
     const cableTxt = esc.cable
       ? `${Number(esc.cable.longitudM)} m · ${(S().modelosCable[esc.cable.modelo] || {}).nombre || esc.cable.modelo}`
       : 'latiguillo 50 Ω';
-    cuerpo.appendChild(el('div', { class: 'gen-esquema', 'aria-label': `Conexión: SG-8 RF OUT, ${cableTxt}, FSH4 RF IN` }, [
+    const bpfTxt = cad.bypass ? 'BYPASS' : `${fmtMhzCorto(cad.f0Hz)} / ${fmtMhzCorto(cad.anchoHz)}`;
+    const partes = ['SG-8 RF OUT', cad.yagi ? `Yagi ${cad.gananciaDbi} dBi` : null, `BPF-1 ${bpfTxt}`, cableTxt, 'FSH4 RF IN'].filter(Boolean);
+    cuerpo.appendChild(el('div', { class: 'gen-esquema', 'aria-label': `Conexión: ${partes.join(', ')}` }, [
       el('span', { class: 'gen-bloque' }, [el('b', { text: 'SG-8' }), el('small', { text: 'RF OUT' })]),
+      cad.yagi ? el('span', { class: 'gen-bloque gen-bloque-yagi', title: 'Antena Yagi de recepción' }, [el('b', { text: 'YAGI' }), el('small', { text: `${cad.gananciaDbi} dBi` })]) : null,
+      el('span', { class: `gen-bloque gen-bloque-bpf${cad.bypass ? ' bypass' : ''}`, title: 'Filtro paso banda sintonizable' }, [el('b', { text: 'BPF-1' }), el('small', { 'data-lectura': 'bpf', text: bpfTxt })]),
       el('span', { class: 'gen-cable' }, [el('i'), el('small', { text: cableTxt })]),
       el('span', { class: 'gen-bloque gen-bloque-fsh4' }, [el('b', { text: 'FSH4' }), el('small', { 'data-lectura': 'fsh4', text: 'RF IN 50 Ω' })])
     ]));
 
-    // Pie del equipo: LED de RF ON y conector de salida N hacia la entrada RF del FSH4
+    // Pie del equipo: LED de RF ON, tecla del filtro y conector de salida N hacia el FSH4
     cuerpo.appendChild(el('div', { class: 'gen-frontal' }, [
       el('button', {
         class: 'gen-tecla-rf', type: 'button', 'aria-pressed': S().salidaRf() ? 'true' : 'false',
         title: 'Corta o da la salida de RF de todas las señales (cada señal conserva su casilla)',
         onclick: () => { S().fijarSalidaRf(!S().salidaRf()); refrescarAnalizador(); pintar(); }
       }, [el('i', { class: 'gen-led' }), el('span', { text: 'RF ON/OFF' })]),
+      el('button', {
+        class: `gen-tecla-rf gen-tecla-bpf${cad.bypass ? '' : ' filtro-in'}`, type: 'button', 'aria-pressed': cad.bypass ? 'false' : 'true',
+        title: 'Inserta el filtro BPF-1 en la cadena o lo puentea (BYPASS)',
+        onclick: () => { S().fijarCadenaRx({ bypass: !S().cadenaRx().bypass }); refrescarAnalizador(); pintar(); }
+      }, [el('i', { class: 'gen-led gen-led-bpf' }), el('span', { text: cad.bypass ? 'BPF BYPASS' : 'BPF IN' })]),
       el('span', { class: 'gen-conector' }, [el('i', { class: 'gen-conector-n' }), el('span', { text: 'RF OUT 50 Ω' })])
     ]));
     actualizarGuia();
@@ -1261,6 +1283,76 @@
     return caja;
   }
 
+  function fmtMhzCorto(hz) {
+    const m = hz / 1e6;
+    return `${m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)} MHz`.replace(/\.0+ MHz$/, ' MHz');
+  }
+
+  // Cadena de recepcion: antena Yagi y filtro paso banda BPF-1 sintonizable
+  function seccionRecepcion() {
+    const c = S().cadenaRx();
+    const caja = el('div', { class: 'gen-recepcion' });
+    const aplicar = (parcial) => { S().fijarCadenaRx(parcial); refrescarAnalizador(); pintar(); };
+    const num = (valor, paso, min, max, alCambiar, attrs) => {
+      const inp = el('input', Object.assign({ type: 'number', step: String(paso), min: String(min), max: String(max), class: 'gen-num' }, attrs || {}));
+      inp.value = valor;
+      inp.addEventListener('change', () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) alCambiar(v); else pintar(); });
+      return inp;
+    };
+
+    caja.appendChild(el('h4', { text: 'Antena de recepción' }));
+    const ant = el('select', { class: 'gen-select', title: 'Qué hay delante del filtro' });
+    [['directa', 'Conexión directa (latiguillo)'], ['yagi', 'Antena Yagi']].forEach(([v, t]) => {
+      const o = el('option', { value: v, text: t });
+      if ((v === 'yagi') === c.yagi) o.selected = true;
+      ant.appendChild(o);
+    });
+    ant.addEventListener('change', () => aplicar({ yagi: ant.value === 'yagi' }));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Entrada', ant]));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Ganancia (dBi)',
+      num(c.gananciaDbi, 0.5, 0, 20, (v) => aplicar({ gananciaDbi: v }), c.yagi ? {} : { disabled: 'disabled' })]));
+    caja.appendChild(el('p', { class: 'gen-meta', text: 'Los niveles de las señales son los que daría una antena isotrópica (0 dBi): la Yagi les suma su ganancia.' }));
+
+    caja.appendChild(el('h4', { text: `Filtro paso banda BPF-1${c.bypass ? ' (BYPASS)' : ''}` }));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Centro f0 (MHz)',
+      num(+(c.f0Hz / 1e6).toFixed(4), 0.1, 30, 6000, (v) => aplicar({ f0Hz: v * 1e6 }), { 'data-bpf': 'f0' })]));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Ancho a -3 dB (MHz)',
+      num(+(c.anchoHz / 1e6).toFixed(4), 0.1, 0.1, 3000, (v) => aplicar({ anchoHz: v * 1e6 }), { 'data-bpf': 'bw' })]));
+    const tipo = el('select', { class: 'gen-select', 'data-bpf': 'tipo' });
+    S().TIPOS_FILTRO.forEach((t) => {
+      const o = el('option', { value: t, text: t === 'Chebyshev' ? `Chebyshev (rizado ${c.rizadoDb} dB)` : t });
+      if (t === c.tipo) o.selected = true;
+      tipo.appendChild(o);
+    });
+    tipo.addEventListener('change', () => aplicar({ tipo: tipo.value }));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Respuesta', tipo]));
+    const orden = el('select', { class: 'gen-select', 'data-bpf': 'orden' });
+    for (let n = 2; n <= 8; n++) {
+      const o = el('option', { value: String(n), text: `${n} cavidades` });
+      if (n === c.orden) o.selected = true;
+      orden.appendChild(o);
+    }
+    orden.addEventListener('change', () => aplicar({ orden: Number(orden.value) }));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Orden', orden]));
+
+    // Lectura de la respuesta: perdida en el centro y rechazo a ±1 y ±2 anchos de banda
+    const rech = (k) => Math.min(S().filtroDb(c.f0Hz + k * c.anchoHz), S().filtroDb(c.f0Hz - k * c.anchoHz));
+    caja.appendChild(el('p', { class: 'gen-meta gen-bpf-datos', 'data-bpf': 'datos' }, [
+      `Pérdida de inserción ${c.perdidaInsercionDb.toFixed(2)} dB · `,
+      `a ±1 BW ${rech(1).toFixed(1)} dB · a ±2 BW ${rech(2).toFixed(1)} dB · rechazo máx. ${c.rechazoDb} dB`
+    ]));
+    const dut = el('input', { type: 'checkbox', 'data-bpf': 'dut' });
+    dut.checked = c.comoDut;
+    dut.addEventListener('change', () => aplicar({ comoDut: dut.checked }));
+    caja.appendChild(el('label', { class: 'gen-check' }, [dut, 'Conectar el BPF-1 como DUT del analizador de redes (S21 / S11)']));
+    caja.appendChild(el('p', { class: 'gen-meta', text: 'Con el filtro insertado, el DTF lo ve al final del cable: fuera de su banda refleja casi todo y tapa la antena.' }));
+    caja.appendChild(el('button', {
+      class: 'gen-btn', type: 'button', text: 'Valores iniciales', title: 'Sin Yagi, BPF-1 en BYPASS a 2140 MHz / 20 MHz',
+      onclick: () => { S().reiniciarCadenaRx(); refrescarAnalizador(); pintar(); }
+    }));
+    return caja;
+  }
+
   // ---------- Arranque ----------
   if (S()) {
     registrarCatalogo();
@@ -1280,6 +1372,7 @@
       for (let i = CATALOGO.length - 1; i >= 0; i -= 1) if (CATALOGO[i].importado) CATALOGO.splice(i, 1);
       objetivoLibre = 0;
       S().fijarSalidaRf(true);
+      S().reiniciarCadenaRx();
       registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar();
     },
     // Ficheros de escenario (JSON)

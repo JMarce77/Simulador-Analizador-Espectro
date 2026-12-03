@@ -134,4 +134,88 @@
     G().restaurarTodo();
     igual(S().salidaRf(), true, 'el estado inicial tiene la salida activa');
   });
+  prueba('Filtro BPF-1: respuesta, perdida de insercion, recorte de la señal y BYPASS', () => {
+    G().restaurarTodo();
+    G().seleccionar('wcdma-2100');
+    igual(S().cadenaRx().bypass, true, 'arranca en BYPASS (los escenarios no cambian)');
+    const banda = () => S().mwADbm(S().potenciaBanda(2.0975e9, 2.1025e9));
+    const sinFiltro = banda();
+    S().fijarCadenaRx({ bypass: false, f0Hz: 2.1e9, anchoHz: 20e6, tipo: 'Butterworth', orden: 5 });
+    const il = S().cadenaRx().perdidaInsercionDb;
+    esperar(il > 0.3 && il < 3, `perdida de insercion realista: ${il.toFixed(2)} dB`);
+    cerca(S().filtroDb(2.1e9), -il, 0.01, 'en el centro solo la perdida de insercion');
+    cerca(S().filtroDb(2.1e9 + 10e6) + il, -3, 0.3, '-3 dB en el borde del ancho de banda');
+    esperar(S().filtroDb(2.1e9 + 60e6) < -60, 'fuera de banda atenua mucho');
+    esperar(S().filtroDb(3e9) >= -80 - il - 0.1, 'el rechazo esta limitado');
+    cerca(banda(), sinFiltro - il, 0.3, 'portadora centrada: pierde solo la insercion');
+    // Ancho minimo realizable: 0.2 % de f0
+    S().fijarCadenaRx({ anchoHz: 1e6 });
+    cerca(S().cadenaRx().anchoHz, 4.2e6, 1, 'el ancho se limita al 0.2 % de f0');
+    // Filtro estrecho y algo desintonizado: el flanco recorta un lado de la portadora
+    S().fijarCadenaRx({ f0Hz: 2.103e9 });
+    const e = S().escenarioEfectivo();
+    const dentro = S().potenciaEnRbw(2.1015e9, 100e3, e).ruidosa;
+    const flanco = S().potenciaEnRbw(2.0985e9, 100e3, e).ruidosa;
+    esperar(10 * Math.log10(dentro / flanco) > 20, `la forma del filtro se ve dentro de la señal (${(10 * Math.log10(dentro / flanco)).toFixed(1)} dB)`);
+    S().fijarCadenaRx({ f0Hz: 2.1e9 });
+    // Chebyshev: tambien -3 dB en el borde
+    S().fijarCadenaRx({ anchoHz: 20e6, tipo: 'Chebyshev' });
+    const ilc = S().cadenaRx().perdidaInsercionDb;
+    cerca(S().filtroDb(2.1e9 + 10e6) + ilc, -3, 0.6, 'Chebyshev: -3 dB en el borde');
+    // Desintonizado: la portadora desaparece
+    S().fijarCadenaRx({ f0Hz: 2.3e9 });
+    esperar(banda() < sinFiltro - 50, 'filtro desintonizado: la señal cae mas de 50 dB');
+    // Tecla del frontal
+    G().pintarPanel();
+    const tecla = document.querySelector('.gen-tecla-bpf');
+    esperar(!!tecla, 'falta la tecla del BPF');
+    igual(tecla.getAttribute('aria-pressed'), 'true', 'tecla hundida con el filtro insertado');
+    tecla.click();
+    igual(S().cadenaRx().bypass, true, 'la tecla lo pone en BYPASS');
+    cerca(banda(), sinFiltro, 0.01, 'en BYPASS la señal no cambia');
+    igual(G().exportarEstado().cadenaRx.f0Hz, 2.3e9, 'se guarda con la sesion');
+    G().restaurarTodo();
+    G().importarEstado({ cadenaRx: { bypass: false, f0Hz: 2.1e9, anchoHz: 5e6 } });
+    igual(S().cadenaRx().bypass, false, 'se recupera de la sesion guardada');
+    cerca(S().cadenaRx().anchoHz, 5e6, 1, 'con su ancho de banda');
+    G().restaurarTodo();
+    igual(S().cadenaRx().bypass, true, 'el estado inicial lo deja en BYPASS');
+  });
+
+  prueba('Antena Yagi: suma su ganancia a todas las señales', () => {
+    G().restaurarTodo();
+    G().seleccionar('wcdma-2100');
+    const p0 = S().mwADbm(S().potenciaTotal(S().escenarioEfectivo()));
+    S().fijarCadenaRx({ yagi: true, gananciaDbi: 12 });
+    cerca(S().mwADbm(S().potenciaTotal(S().escenarioEfectivo())), p0 + 12, 0.05, '+12 dBi');
+    G().pintarPanel();
+    esperar(!!document.querySelector('.gen-bloque-yagi'), 'la Yagi aparece en el esquema de conexion');
+    G().restaurarTodo();
+  });
+
+  prueba('BPF-1 como DUT del analizador de redes y visto por el DTF', () => {
+    G().restaurarTodo();
+    G().seleccionar('wcdma-2100');
+    S().fijarCadenaRx({ bypass: false, f0Hz: 1.8e9, anchoHz: 40e6, comoDut: true });
+    const il = S().cadenaRx().perdidaInsercionDb;
+    cerca(S().s21Db(1.8e9), -il, 0.01, 'S21 en el centro = perdida de insercion');
+    esperar(S().s21Db(1.9e9) < -40, 'S21 fuera de banda');
+    esperar(S().s11Db(1.8e9) < -14, 'S11 adaptado en banda');
+    esperar(S().s11Db(1.9e9) > -1, 'S11 refleja fuera de banda');
+    const d = S().dutComplejo(1.8e9 + 15e6);
+    cerca(20 * Math.log10(Math.hypot(d.s21.re, d.s21.im)), S().s21Db(1.8e9 + 15e6), 0.05, 'el modulo complejo coincide con S21');
+    S().fijarCadenaRx({ comoDut: false });
+    igual(S().s21Db(2.14e9) > -2, true, 'sin la casilla vuelve el DUT del escenario');
+    // DTF a 2.1 GHz con el filtro a 1.8 GHz: la antena desaparece y el filtro refleja casi todo
+    const cab = S().escenario().cable;
+    const fuera = S().reflexionesCable(cab, 2.05e9, 2.15e9);
+    const bpf = fuera.find((r) => r.nombre === 'BPF-1');
+    esperar(bpf && bpf.rlDb < 1, `fuera de banda el filtro refleja casi todo (RL ${bpf && bpf.rlDb.toFixed(2)} dB)`);
+    esperar(fuera.find((r) => r.nombre === 'Antena').rlDb > 100, 'la antena queda tapada');
+    const dentro = S().reflexionesCable(cab, 1.79e9, 1.81e9);
+    esperar(dentro.find((r) => r.nombre === 'BPF-1').rlDb > 14, 'dentro de banda el filtro esta adaptado');
+    cerca(dentro.find((r) => r.nombre === 'Antena').rlDb, 19 + 2 * il, 0.5, 'la antena se ve con la perdida de ida y vuelta');
+    G().restaurarTodo();
+    igual(S().reflexionesCable(cab, 2.05e9, 2.15e9).length, cab.reflexiones.length, 'en BYPASS el DTF no cambia');
+  });
 })();

@@ -119,3 +119,21 @@ Cómo se usan las cifras:
 - **Prueba del atenuador**: si al subir la atenuación un producto baja más que la señal, lo genera el analizador. Si baja lo mismo, viene del equipo medido.
 - **Preamplificador**: baja el DANL unos 19 dB, pero el TOI cae 27 dB. Úsalo solo con señales débiles.
 - **Sobrecarga**: RF OVLD significa que hay que subir la atenuación. IF OVLD significa que hay que subir el nivel de referencia, aunque la traza quepa en pantalla.
+
+## Cadena de recepción: antena Yagi y filtro BPF-1 (generador)
+
+- **Yagi**: ganancia fija (0–20 dBi, por defecto 11 dBi) sumada a todas las señales. Los niveles del
+  escenario son los que daría una antena isotrópica. Sin diagrama de radiación (pendiente).
+- **BPF-1**: filtro de cavidades sintonizable, Butterworth o Chebyshev (rizado 0.5 dB) de 2 a 8
+  polos, con la transformación paso bajo → paso banda Ω = (f² − f0²)/(f·BW). El ancho es el de −3 dB
+  y se limita al 0.2–50 % de f0.
+  - Pérdida de inserción por disipación: 4.343·Σg·f0/(BW·Qu) con Qu = 3000, más 0.2 dB de conectores.
+  - Rechazo máximo de 80 dB (fugas y acoplamientos).
+  - Los tonos se atenúan con |H(f)|². En las señales anchas la forma del filtro se aplica punto a punto,
+    así que el flanco recorta la portadora. Dentro de un RBW se toma |H| en el centro: es exacto
+    mientras el filtro sea más ancho que el RBW.
+  - Se aplica antes de las imperfecciones del analizador: quitar una señal fuerte fuera de banda
+    también quita su compresión y sus productos de intermodulación en el FSH4.
+  - Con «BPF IN» (sin BYPASS), el DTF ve el filtro al final del cable. Fuera de banda refleja casi
+    todo y tapa la antena; dentro de banda la antena se ve con la pérdida de ida y vuelta.
+  - Opcionalmente es el DUT del analizador de redes (S21 y S11 complejos).

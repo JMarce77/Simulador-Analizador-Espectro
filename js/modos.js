@@ -500,7 +500,8 @@
     const r = rangoHz(estado);
     const aReal = perdidaPorM(real, r.centro);
     const aSel = perdidaPorM(sel, r.centro);
-    const lista = cab.reflexiones.map((ref) => {
+    // Con el BPF-1 insertado, el filtro aparece como una reflexion mas y tapa la antena fuera de banda
+    const lista = S().reflexionesCable(cab, r.inicio, r.fin).map((ref) => {
       const x = ref.distM * sel.velocidad / real.velocidad;
       const mag = Math.pow(10, -ref.rlDb / 20) * Math.pow(10, -(2 * aReal * ref.distM) / 20) * Math.pow(10, (2 * aSel * x) / 20);
       return { nombre: ref.nombre, x: x, mag: mag };

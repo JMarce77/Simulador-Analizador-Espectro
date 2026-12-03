@@ -162,11 +162,163 @@
     version += 1;
   }
 
+  // ---------- Cadena de recepcion: antena Yagi -> filtro paso banda BPF-1 -> cable -> FSH4 ----------
+  // yagi: con la antena, cada emisor llega con la ganancia de la Yagi (sus niveles son los que
+  //       daria una antena isotropica de 0 dBi). Sin ella, conexion directa (latiguillo).
+  // BPF-1: filtro de cavidades sintonizable. Respuesta Butterworth o Chebyshev de orden n con la
+  //       transformacion paso bajo -> paso banda Ω = (f² - f0²) / (f·BW), BW a -3 dB. Perdida de
+  //       insercion por el Q de las cavidades (Qu) y rechazo maximo limitado (fugas, acoplamientos).
+  //       BYPASS: un rele lo puentea (por defecto, para no cambiar los escenarios).
+  const TIPOS_FILTRO = ['Butterworth', 'Chebyshev'];
+  const CADENA_INICIAL = {
+    yagi: false, gananciaDbi: 11,
+    bypass: true, f0Hz: 2.14e9, anchoHz: 20e6, tipo: 'Butterworth', orden: 5, rizadoDb: 0.5,
+    qu: 3000, rechazoDb: 80, perdidaConectoresDb: 0.2,
+    comoDut: false
+  };
+  const cadena = Object.assign({}, CADENA_INICIAL);
+  let cacheFiltro = null;
+
+  const limitar = (v, a, b, def) => (Number.isFinite(Number(v)) ? Math.min(b, Math.max(a, Number(v))) : def);
+  function fijarCadenaRx(parcial) {
+    const p = parcial || {};
+    ['yagi', 'bypass', 'comoDut'].forEach((k) => { if (typeof p[k] === 'boolean') cadena[k] = p[k]; });
+    if (p.gananciaDbi !== undefined) cadena.gananciaDbi = limitar(p.gananciaDbi, 0, 20, cadena.gananciaDbi);
+    if (p.f0Hz !== undefined) cadena.f0Hz = limitar(p.f0Hz, 30e6, 6e9, cadena.f0Hz);
+    if (Number(p.anchoHz) > 0) cadena.anchoHz = Number(p.anchoHz);
+    if (TIPOS_FILTRO.indexOf(p.tipo) >= 0) cadena.tipo = p.tipo;
+    if (p.orden !== undefined) cadena.orden = Math.round(limitar(p.orden, 2, 8, cadena.orden));
+    if (p.rizadoDb !== undefined) cadena.rizadoDb = limitar(p.rizadoDb, 0.01, 2, cadena.rizadoDb);
+    if (p.qu !== undefined) cadena.qu = limitar(p.qu, 200, 20000, cadena.qu);
+    if (p.rechazoDb !== undefined) cadena.rechazoDb = limitar(p.rechazoDb, 30, 120, cadena.rechazoDb);
+    // Ancho de banda realizable con cavidades: 0.2 % a 50 % de f0 (y al menos 100 kHz)
+    cadena.anchoHz = Math.min(0.5 * cadena.f0Hz, Math.max(100e3, 0.002 * cadena.f0Hz, cadena.anchoHz));
+    cacheFiltro = null;
+    version += 1;
+    return cadenaRx();
+  }
+  function cadenaRx() {
+    return Object.assign({}, cadena, { perdidaInsercionDb: perdidaInsercionDb() });
+  }
+  function reiniciarCadenaRx() {
+    Object.assign(cadena, CADENA_INICIAL);
+    cacheFiltro = null;
+    version += 1;
+  }
+
+  // Prototipo paso bajo normalizado (-3 dB en Ω = 1): polos y ganancia; se guarda hasta el proximo cambio
+  function prototipoFiltro() {
+    if (cacheFiltro) return cacheFiltro;
+    const n = cadena.orden;
+    const cheb = cadena.tipo === 'Chebyshev';
+    const eps = Math.sqrt(Math.pow(10, cadena.rizadoDb / 10) - 1);
+    const a = cheb ? Math.asinh(1 / eps) / n : 0;
+    // Chebyshev: el rizado acaba en Ω = 1; el punto de -3 dB esta en cosh(acosh(1/ε)/n)
+    const x3 = cheb ? Math.cosh(Math.acosh(1 / eps) / n) : 1;
+    const polos = [];
+    let kr = 1;
+    let ki = 0;
+    const gs = [];
+    for (let k = 1; k <= n; k++) {
+      const th = ((2 * k - 1) * Math.PI) / (2 * n);
+      const pr = cheb ? -Math.sinh(a) * Math.sin(th) : -Math.sin(th);
+      const pi = cheb ? Math.cosh(a) * Math.cos(th) : Math.cos(th);
+      polos.push([pr, pi]);
+      // K = prod(-p_k) (real por los pares conjugados)
+      const nr = kr * -pr - ki * -pi;
+      ki = kr * -pi + ki * -pr;
+      kr = nr;
+    }
+    let K = kr;
+    if (cheb && n % 2 === 0) K /= Math.sqrt(1 + eps * eps);
+    // Coeficientes g_k del prototipo en escalera (perdida por disipacion de las cavidades)
+    if (cheb) {
+      const beta = Math.log(1 / Math.tanh(cadena.rizadoDb / 17.37));
+      const gam = Math.sinh(beta / (2 * n));
+      const ak = (k) => Math.sin(((2 * k - 1) * Math.PI) / (2 * n));
+      const bk = (k) => gam * gam + Math.pow(Math.sin((k * Math.PI) / n), 2);
+      gs.push((2 * ak(1)) / gam);
+      for (let k = 2; k <= n; k++) gs.push((4 * ak(k - 1) * ak(k)) / (bk(k - 1) * gs[k - 2]));
+    } else {
+      for (let k = 1; k <= n; k++) gs.push(2 * Math.sin(((2 * k - 1) * Math.PI) / (2 * n)));
+    }
+    cacheFiltro = { polos, K, x3, sumaG: gs.reduce((s, g) => s + g, 0) };
+    return cacheFiltro;
+  }
+
+  // Perdida de insercion en el centro (dB): 4.343·Σg·f0/(BW·Qu) mas los conectores.
+  // Para Chebyshev el BW del prototipo es el del rizado (mas estrecho que el de -3 dB).
+  function perdidaInsercionDb() {
+    const pr = prototipoFiltro();
+    const fbw = cadena.anchoHz / cadena.f0Hz / pr.x3;
+    return (4.343 * pr.sumaG) / (fbw * cadena.qu) + cadena.perdidaConectoresDb;
+  }
+
+  // Respuesta compleja del filtro sin perdidas H(f) (|H| = 1 en el centro para Butterworth)
+  function respuestaFiltro(fHz) {
+    const pr = prototipoFiltro();
+    const f = Math.max(Math.abs(fHz), 1);
+    const om = ((f * f - cadena.f0Hz * cadena.f0Hz) / (f * cadena.anchoHz)) * pr.x3;
+    // H(jΩ) = K / prod(jΩ - p_k)
+    let re = 1;
+    let im = 0;
+    for (let i = 0; i < pr.polos.length; i++) {
+      const fr = -pr.polos[i][0];
+      const fi = om - pr.polos[i][1];
+      const nr = re * fr - im * fi;
+      im = re * fi + im * fr;
+      re = nr;
+    }
+    const m2 = re * re + im * im;
+    return { re: (pr.K * re) / m2, im: (-pr.K * im) / m2 };
+  }
+
+  // Transmision en potencia del BPF-1 (con perdidas y rechazo maximo), lineal
+  function transmisionFiltro(fHz) {
+    const h = respuestaFiltro(fHz);
+    const piso = Math.pow(10, -cadena.rechazoDb / 10);
+    return Math.pow(10, -perdidaInsercionDb() / 10) * (h.re * h.re + h.im * h.im + piso);
+  }
+  function filtroDb(fHz) {
+    return 10 * Math.log10(transmisionFiltro(fHz));
+  }
+
+  // Ganancia media del filtro sobre el ancho ocupado de una señal (64 puntos)
+  function transmisionMedia(f1, f2) {
+    if (!(f2 > f1)) return transmisionFiltro(f1);
+    const N = 64;
+    let s = 0;
+    for (let i = 0; i < N; i++) s += transmisionFiltro(f1 + ((i + 0.5) * (f2 - f1)) / N);
+    return s / N;
+  }
+
+  // Aplica la Yagi y el BPF-1 a los emisores. Los tonos bajan con |H(f)|²; las señales anchas
+  // guardan su ganancia media (rxG) y la forma del filtro se aplica punto a punto en
+  // potenciaEnRbw y potenciaBanda (factor |H(f)|² / rxG), asi que el flanco recorta la señal.
+  function conCadenaRx(emisores) {
+    const g = cadena.yagi ? cadena.gananciaDbi : 0;
+    const filtrar = !cadena.bypass;
+    if (!g && !filtrar) return emisores;
+    return emisores.map((em) => {
+      const c = Object.assign({}, em, { potenciaDbm: em.potenciaDbm + g });
+      if (!filtrar || em.apagado) return c;
+      if (em.tipo === 'cw') {
+        c.potenciaDbm += 10 * Math.log10(transmisionFiltro(em.fcHz));
+        return c;
+      }
+      const w = Math.max(1, em.anchoHz || 0);
+      const media = transmisionMedia(em.fcHz - w / 2, em.fcHz + w / 2);
+      c.potenciaDbm += 10 * Math.log10(media);
+      c.rxG = media;
+      return c;
+    });
+  }
+
   function escenarioEfectivo(esc, t) {
     const e = esc || escenario();
     if (!salidaRf) return Object.assign({}, e, { emisores: [] });
     const variados = variarEmisores(e, t);
-    const finales = conArmonicos(conModulacionAm(variados));
+    const finales = conCadenaRx(conArmonicos(conModulacionAm(variados)));
     return finales === e.emisores ? e : Object.assign({}, e, { emisores: finales });
   }
 
@@ -313,7 +465,7 @@
       }
       segmentosEmisor(em).forEach((s) => {
         const m = 8 * (s.borde || 0);
-        if (s.b + m >= lo && s.a - m <= hi) segs.push(s);
+        if (s.b + m >= lo && s.a - m <= hi) segs.push(em.rxG ? Object.assign(s, { rxG: em.rxG }) : s);
       });
     });
     const fase = [];
@@ -356,13 +508,19 @@
     }
     const segs = c.segs;
     const k = sigma * Math.sqrt(2 * Math.PI);
+    let hf = -1; // |H(f)|² del BPF-1 en este punto (solo si alguna señal pasa por el filtro)
     for (let i = 0; i < segs.length; i++) {
       const s = segs[i];
       // Borde suave: la gaussiana del borde y la del RBW se suman en cuadratura
       const st = s.borde ? Math.sqrt(sigma * sigma + s.borde * s.borde) : sigma;
       const limS = s.borde ? 8 * st : lim;
       if (fHz < s.a - limS || fHz > s.b + limS) continue;
-      ruidosa += s.p * k * (phi((s.b - fHz) / st) - phi((s.a - fHz) / st));
+      let v = s.p * k * (phi((s.b - fHz) / st) - phi((s.a - fHz) / st));
+      if (s.rxG) {
+        if (hf < 0) hf = transmisionFiltro(fHz);
+        v *= hf / s.rxG;
+      }
+      ruidosa += v;
     }
     // Ruido de fase (solo en el escenario medido): faldas alrededor de las portadoras fuertes.
     // Dentro del propio RBW manda la forma del filtro, asi que se cuenta a partir de 1 RBW.
@@ -389,6 +547,23 @@
         return;
       }
       segmentosEmisor(em).forEach((s) => {
+        if (em.rxG) {
+          // Con el BPF-1: integral numerica de la densidad por la forma del filtro
+          const g = s.borde || 0;
+          const lo = Math.max(f1Hz, s.a - 10 * g);
+          const hi = Math.min(f2Hz, s.b + 10 * g);
+          if (!(hi > lo)) return;
+          const N = 256;
+          const paso = (hi - lo) / N;
+          let suma = 0;
+          for (let i = 0; i < N; i++) {
+            const f = lo + (i + 0.5) * paso;
+            const dens = g ? phi((f - s.a) / g) - phi((f - s.b) / g) : (f >= s.a && f <= s.b ? 1 : 0);
+            suma += dens * transmisionFiltro(f);
+          }
+          total += (s.p * suma * paso) / em.rxG;
+          return;
+        }
         if (s.borde) {
           // Integral del rectangulo suavizado: p·[phi((f-a)/σ) - phi((f-b)/σ)] entre f1 y f2
           const g = s.borde;
@@ -848,15 +1023,34 @@
   }
 
   // ---------- Analizador de redes: DUT (filtro paso banda tipo Butterworth) ----------
+  // Con comoDut, el BPF-1 de la cadena de recepcion se conecta entre el generador de
+  // seguimiento y la entrada RF (S21) o al puerto de reflexion (S11). En BYPASS el rele lo
+  // puentea: se mide una linea casi transparente.
+  const DUT_BPF = { nombre: 'BPF-1', bpf: true, rlBandaDb: 20, retardoNs: 1.5 };
+  function dutActivo(esc) {
+    if (cadena.comoDut) return DUT_BPF;
+    return (esc || escenario()).dut;
+  }
+  function s11Bpf(fHz) {
+    if (cadena.bypass) return Math.pow(10, -30 / 10);
+    // Lo que el filtro sin perdidas no deja pasar se refleja; en banda, la adaptacion de 20 dB
+    const h = respuestaFiltro(fHz);
+    const t = Math.min(1, h.re * h.re + h.im * h.im);
+    const gBanda = Math.pow(10, -DUT_BPF.rlBandaDb / 10);
+    return Math.min(1, Math.max(gBanda, 1 - t) + gBanda * 0.3 * Math.sin(fHz / 7e6) ** 2);
+  }
+
   function s21Db(fHz, esc) {
-    const d = (esc || escenario()).dut;
+    const d = dutActivo(esc);
+    if (d && d.bpf) return cadena.bypass ? -0.1 : filtroDb(fHz);
     if (!d) return -100;
     const x = (2 * (fHz - d.fcHz)) / d.anchoHz;
     return -d.perdidaDb - 10 * Math.log10(1 + Math.pow(x * x, d.orden));
   }
 
   function s11Db(fHz, esc) {
-    const d = (esc || escenario()).dut;
+    const d = dutActivo(esc);
+    if (d && d.bpf) return 10 * Math.log10(s11Bpf(fHz));
     if (!d) return 0;
     // Reflexion: lo que el filtro sin perdidas no deja pasar, mas un minimo de adaptacion en banda.
     // La perdida de insercion es disipativa: no se refleja.
@@ -871,7 +1065,8 @@
   // con los polos p_k en el semicirculo izquierdo. |H|^2 = 1/(1 + x^2n), igual que s21Db.
   // Se suma el retardo de las lineas de entrada/salida del filtro (retardoNs, por defecto 1.5 ns).
   function dutComplejo(fHz, esc) {
-    const d = (esc || escenario()).dut;
+    const d = dutActivo(esc);
+    if (d && d.bpf) return bpfComplejo(fHz);
     if (!d) return { s21: { re: 0, im: 0 }, s11: { re: 1, im: 0 } };
     const n = d.orden;
     const x = (2 * (fHz - d.fcHz)) / d.anchoHz;
@@ -908,7 +1103,52 @@
     return { s21, s11 };
   }
 
+  // Respuesta compleja del BPF-1 como DUT: H(f) con su perdida, mas el retardo de las lineas
+  function bpfComplejo(fHz) {
+    const tau = DUT_BPF.retardoNs * 1e-9;
+    const fl = -2 * Math.PI * fHz * tau;
+    let hr = Math.pow(10, -0.1 / 20);
+    let hi = 0;
+    if (!cadena.bypass) {
+      const h = respuestaFiltro(fHz);
+      const piso = Math.pow(10, -cadena.rechazoDb / 20);
+      const il = Math.pow(10, -perdidaInsercionDb() / 20);
+      const m = Math.hypot(h.re, h.im);
+      // El rechazo maximo limita |S21| sin cambiar la fase
+      const esc = m > 0 ? Math.sqrt(m * m + piso * piso) / m : 1;
+      hr = il * h.re * esc;
+      hi = il * h.im * esc;
+    }
+    const s21 = { re: hr * Math.cos(fl) - hi * Math.sin(fl), im: hr * Math.sin(fl) + hi * Math.cos(fl) };
+    const gMag = Math.sqrt(s11Bpf(fHz));
+    const faseR = Math.atan2(s21.im, s21.re) + Math.PI / 2 + fl;
+    return { s21, s11: { re: gMag * Math.cos(faseR), im: gMag * Math.sin(faseR) } };
+  }
+
   // ---------- Cable y antena: reflexion y DTF ----------
+  // Con el BPF-1 insertado (sin BYPASS) entre la antena y el cable, la antena solo se ve dentro
+  // de la banda del filtro (ida y vuelta: |S21|²) y el propio filtro refleja lo que no deja pasar.
+  // Fuera de banda el DTF ve una reflexion casi total en el filtro, al final del cable.
+  function reflexionesVistas(cab, f1Hz, f2Hz) {
+    if (cadena.bypass) return cab.reflexiones;
+    const ant = cab.reflexiones.find((r) => r.nombre === 'Antena');
+    const posFiltro = Math.max(0, (ant ? ant.distM : Number(cab.longitudM) || 0) - 0.3);
+    const N = f2Hz > f1Hz ? 64 : 1;
+    let t = 0;
+    let g = 0;
+    for (let i = 0; i < N; i++) {
+      const f = N === 1 ? f1Hz : f1Hz + ((i + 0.5) * (f2Hz - f1Hz)) / N;
+      t += transmisionFiltro(f);
+      g += Math.sqrt(s11Bpf(f));
+    }
+    t /= N;
+    g /= N;
+    const lista = cab.reflexiones.map((r) => (r.distM > posFiltro
+      ? Object.assign({}, r, { rlDb: r.rlDb - 20 * Math.log10(Math.max(t, 1e-12)) })
+      : r));
+    lista.push({ nombre: 'BPF-1', distM: posFiltro, rlDb: -20 * Math.log10(Math.max(g, 1e-6)) });
+    return lista;
+  }
   // Modelos de cable (velocidad de propagacion y perdida a 1 GHz en dB/100 m; perdida ~ sqrt(f))
   const modelosCable = {
     'LCF12-50J': { nombre: 'LCF12-50J (1/2")', velocidad: 0.88, perdida1GHz: 10.9 },
@@ -929,7 +1169,7 @@
     const alfa = perdidaCableDbPorM(modeloId || cab.modelo, fHz);
     let re = 0;
     let im = 0;
-    cab.reflexiones.forEach((r) => {
+    reflexionesVistas(cab, fHz, fHz).forEach((r) => {
       const mag = Math.pow(10, -r.rlDb / 20) * Math.pow(10, -(2 * alfa * r.distM) / 20);
       const fase = (-4 * Math.PI * fHz * r.distM) / (C_LUZ * m.velocidad);
       re += mag * Math.cos(fase);
@@ -952,9 +1192,10 @@
     const m = modelosCable[modeloId || cab.modelo] || modelosCable['LCF12-50J'];
     const res = (C_LUZ * m.velocidad) / (2 * Math.max(spanHz, 1e6));
     const alfa = perdidaCableDbPorM(modeloId || cab.modelo, fCentroHz);
+    const refl = reflexionesVistas(cab, fCentroHz - spanHz / 2, fCentroHz + spanHz / 2);
     return distanciasM.map((x) => {
       let suma = 0;
-      cab.reflexiones.forEach((r) => {
+      refl.forEach((r) => {
         const mag = Math.pow(10, -r.rlDb / 20) * Math.pow(10, -(2 * alfa * r.distM) / 20);
         const u = (x - r.distM) / res;
         const s = Math.abs(u) < 1e-9 ? 1 : Math.sin(Math.PI * u) / (Math.PI * u);
@@ -971,6 +1212,12 @@
     notificarCambio,
     fijarSalidaRf,
     salidaRf: () => salidaRf,
+    // cadena de recepcion: antena Yagi y filtro BPF-1
+    cadenaRx,
+    fijarCadenaRx,
+    reiniciarCadenaRx,
+    filtroDb,
+    TIPOS_FILTRO,
     tiempoS,
     fijarReloj,
     escenarios: () => escenarios,
@@ -1007,6 +1254,7 @@
     perdidaCableDbPorM,
     perdidaRetornoDb,
     dtfGamma,
+    reflexionesCable: reflexionesVistas,
     // utilidades
     dbmAMw,
     mwADbm,
