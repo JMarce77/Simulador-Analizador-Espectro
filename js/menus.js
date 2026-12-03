@@ -109,7 +109,13 @@
           abrirSubdesplegable('RANGE_REF_POS', 'Range / Ref Pos', opciones, '');
         }, conSub),
         // Unit del eje vertical (manual 5.2.2.3)
-        tecla('unidad', 'Unit', (e) => abrirSubdesplegable('UNIT', 'Unit', opcionesUnidades, e.unidadEje || 'dBm'), conSub),
+        // Con un factor de antena la unidad es la del transductor (manual 5.4.1)
+        tecla('unidad', 'Unit', (e) => {
+          const T = global.FSH4Transductores;
+          const forzada = T && T.unidad(e);
+          if (forzada) abrirSubdesplegable('UNIT', 'Unit', [forzada], forzada);
+          else abrirSubdesplegable('UNIT', 'Unit', opcionesUnidades, e.unidadEje || 'dBm');
+        }, conSub),
         tecla('refOffset', 'Ref Offset', () => abrirCampo('refOffsetDb')),
         // RF Att / Amp / Imp (manual 5.2.2.5 a 5.2.2.7)
         tecla('rfAtt', 'RF Att / Amp / Imp', (e) => {
@@ -125,7 +131,17 @@
             `${marca(imp === 75)} 75 Ω`
           ], '');
         }, conSub),
-        vacia()
+        // Transducer (manual 5.4): factor primario y secundario (este, solo en dB)
+        tecla('transductor', 'Transducer', (e) => {
+          const T = global.FSH4Transductores;
+          if (T && !T.disponible(e)) { global.FSH4Estado.actualizar({ estadoBarridoTexto: 'Transducer not available in this mode' }); return; }
+          const pri = T && T.obtener(e.transductorPrimario) ? e.transductorPrimario : '';
+          const sec = T && T.obtener(e.transductorSecundario) ? e.transductorSecundario : '';
+          abrirSubdesplegable('TRANSDUCER', 'Transducer', [
+            `${marca(!!pri)} Select Primary Transducer${pri ? ': ' + pri : ''}`,
+            `${marca(!!sec)} Select Secondary Transducer${sec ? ': ' + sec : ''}`
+          ], '');
+        }, conSub)
       ]
     },
     BW: {
@@ -930,7 +946,7 @@
 
   // ---------- Niveles con unidad ----------
   function formatearNivel(dbm, estado) {
-    const unidad = estado.unidadEje || 'dBm';
+    const unidad = U.unidadNivel(estado);
     return `${(Number(dbm) + offsetUnidad(estado)).toFixed(1)} ${unidad}`;
   }
 
@@ -1029,6 +1045,21 @@
   // Cada manejador decide si cierra el desplegable o abre otro / un campo de entrada.
   const cerrarSub = (extra) => global.FSH4Estado.actualizar(Object.assign({ subdesplegable: null }, extra));
 
+  // Activa un transductor ("Nombre (unidad)") o lo quita con "(None)". El FSH4 muestra su nombre
+  // en pantalla y desplaza el nivel de referencia con el valor maximo (manual 5.4 y 5.4.2).
+  function elegirTransductor(campo, op) {
+    const nombre = op === '(None)' ? '' : String(op).replace(/ \([^)]*\)$/, '');
+    const T = global.FSH4Transductores;
+    const e = global.FSH4Estado.obtener();
+    const antes = Object.assign({}, e);
+    const patch = { [campo]: nombre };
+    const despues = Object.assign({}, e, patch);
+    // El Ref Level interno se mantiene: la reticula se desplaza con el transductor
+    const aviso = nombre && T ? `Transducer: ${nombre}` : (T && T.activo(antes) && !T.activo(despues) ? 'Transducer Off' : '');
+    patch.estadoBarridoTexto = aviso;
+    cerrarSub(patch);
+  }
+
   function manejadorLimite(param) {
     return (op) => {
       if (op === 'Threshold') {
@@ -1070,7 +1101,26 @@
     },
     RBW: (op) => cerrarSub({ rbw: op, rbwAuto: false }),
     VBW: (op) => cerrarSub({ vbw: op, vbwAuto: false }),
-    UNIT: (op) => cerrarSub({ unidadEje: op }),
+    UNIT: (op) => {
+      // Con un factor de antena activo no se puede elegir otra unidad (manual 5.4.1)
+      const T = global.FSH4Transductores;
+      if (T && T.unidad(global.FSH4Estado.obtener())) cerrarSub();
+      else cerrarSub({ unidadEje: op });
+    },
+    // Transductores (manual 5.4): el primario puede ser de cualquier unidad; el secundario, solo dB
+    TRANSDUCER: (op) => {
+      const T = global.FSH4Transductores;
+      const e = global.FSH4Estado.obtener();
+      if (!T) { cerrarSub(); return; }
+      const sec = op.indexOf('Secondary') >= 0;
+      const nombres = ['(None)'].concat(T.lista(sec ? 'dB' : null));
+      const actual = (sec ? e.transductorSecundario : e.transductorPrimario) || '(None)';
+      abrirSubdesplegable(sec ? 'TRANSD_SEC' : 'TRANSD_PRI', sec ? 'Secondary Transducer (dB)' : 'Primary Transducer',
+        nombres.map((n) => (n === '(None)' ? n : `${n} (${T.obtener(n).unidad})`)),
+        actual === '(None)' ? actual : `${actual} (${(T.obtener(actual) || {}).unidad})`);
+    },
+    TRANSD_PRI: (op) => elegirTransductor('transductorPrimario', op),
+    TRANSD_SEC: (op) => elegirTransductor('transductorSecundario', op),
     LIMIT_SUP: manejadorLimite('limiteSupDbm'),
     LIMIT_INF: manejadorLimite('limiteInfDbm'),
     MKR_FUNC: (op) => {
@@ -1879,7 +1929,9 @@
     'displayLineActiva', 'displayLineDbm', 'limiteSupDbm', 'limiteInfDbm', 'limitesOn', 'audioBeep',
     'mostrarTrace2', 'mostrarMemoria', 'trazaMemoria', 'traceMath', 'verListaMarcadores', 'ndbActivo', 'ndbDb',
     'obwPct', 'aclrTx', 'aclrAdj', 'aclrEspMhz', 'aclrRelativo', 'aclrLimites', 'semLista', 'harmN',
-    'spgmHold', 'tdmaBurstMs', 'amUmbralDbm', 'espPortIniMhz', 'espPortFinMhz', 'espLista'
+    'spgmHold', 'tdmaBurstMs', 'amUmbralDbm', 'espPortIniMhz', 'espPortFinMhz', 'espLista',
+    // Los datasets guardan los transductores activos y los vuelven a activar (manual 5.4.4)
+    'transductorPrimario', 'transductorSecundario'
   ];
 
   // Tope de datasets: cada uno guarda su traza y todos se conservan en el navegador

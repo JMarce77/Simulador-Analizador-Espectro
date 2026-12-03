@@ -18,10 +18,22 @@
   const OFFSET_UNIDAD_DB = { 'dBm': 0, 'dBµV': 107, 'dBmV': 47 };
 
   // Diferencia entre el nivel mostrado y el nivel en dBm: unidad del eje + Ref Offset (manual 5.2.2.4)
+  // Con un transductor activo (manual 5.4) se suma su desplazamiento del nivel de referencia, y con
+  // un factor de antena la unidad pasa a ser dBµV/m (dBµV en 50 ohm + factor de antena).
   function offsetNivelDb(estado) {
+    const T = global.FSH4Transductores;
+    const desplaz = T ? T.desplazamientoDb(estado) : 0;
+    const ref = Number(estado.refOffsetDb) || 0;
+    if (T && T.unidad(estado) === 'dBµV/m') return OFFSET_UNIDAD_DB['dBµV'] + desplaz + ref;
     const unidad = estado.unidadEje || 'dBm';
     const extra75 = unidad !== 'dBm' && Number(estado.impedanciaOhm) === 75 ? 1.76 : 0;
-    return (OFFSET_UNIDAD_DB[unidad] || 0) + extra75 + (Number(estado.refOffsetDb) || 0);
+    return (OFFSET_UNIDAD_DB[unidad] || 0) + extra75 + desplaz + ref;
+  }
+
+  // Unidad de los niveles en pantalla: la del transductor (dBµV/m) o la elegida en AMPT > Unit
+  function unidadNivel(estado) {
+    const T = global.FSH4Transductores;
+    return (T && T.unidad(estado)) || estado.unidadEje || 'dBm';
   }
 
   // ---------- Frecuencias: lectura ----------
@@ -170,7 +182,7 @@
 
   global.FSH4Util = {
     acotar, clonar, marca,
-    dbmAMw, mwADbm, offsetNivelDb, OFFSET_UNIDAD_DB,
+    dbmAMw, mwADbm, offsetNivelDb, unidadNivel, OFFSET_UNIDAD_DB,
     leerFrecuencia, parsearHz, rangoFisicoHz,
     limpiarCeros, frecuenciaCorta, frecuenciaMarcador, deltaFrecuencia, frecuenciaGhz, frecuenciaMhz,
     frecuenciaHz, anchoBanda, frecuenciaEnMhz, tiempoBarrido,

@@ -564,7 +564,8 @@
       importados: CATALOGO.filter((c) => c.importado).map((c) => c.original),
       modificados,
       salidaRf: S().salidaRf(),
-      cadenaRx: cadenaGuardable()
+      cadenaRx: cadenaGuardable(),
+      transductorYagi: global.FSH4Transductores ? global.FSH4Transductores.obtener(NOMBRE_TRANSDUCTOR_YAGI) : null
     };
   }
 
@@ -581,6 +582,7 @@
     if (Number.isInteger(g.objetivoLibre)) objetivoLibre = g.objetivoLibre;
     if (typeof g.salidaRf === 'boolean') S().fijarSalidaRf(g.salidaRf);
     if (g.cadenaRx && typeof g.cadenaRx === 'object') S().fijarCadenaRx(g.cadenaRx);
+    if (g.transductorYagi && global.FSH4Transductores) global.FSH4Transductores.registrar(NOMBRE_TRANSDUCTOR_YAGI, g.transductorYagi);
     if (g.id && entradaCatalogo(g.id)) S().seleccionarEscenario(g.id);
     refrescarAnalizador();
     pintar();
@@ -1413,6 +1415,22 @@
     return caja;
   }
 
+  // Transductor con el factor de antena de la Yagi (AF = 20·log f - G - 29.79), de 30 MHz a 6 GHz.
+  // Es un fichero transferido: no cambia si despues se modifica la ganancia de la antena.
+  const NOMBRE_TRANSDUCTOR_YAGI = 'YAGI-SG8';
+  function transferirFactorAntena() {
+    const T = global.FSH4Transductores;
+    if (!T) return 'Transductores no disponibles';
+    const g = S().cadenaRx().gananciaDbi;
+    T.registrar(NOMBRE_TRANSDUCTOR_YAGI, {
+      unidad: 'dBµV/m',
+      descripcion: `Yagi del SG-8, ${g} dBi`,
+      puntos: T.tablaAntena(30e6, 6e9, 60, g)
+    });
+    refrescarAnalizador();
+    return `Transferido ${NOMBRE_TRANSDUCTOR_YAGI} (${g} dBi). En el FSH4: AMPT > Transducer > Select Primary Transducer.`;
+  }
+
   // Cadena de recepcion: antena Yagi y filtro paso banda BPF-1 sintonizable
   function seccionRecepcion() {
     const c = S().cadenaRx();
@@ -1437,7 +1455,18 @@
     caja.appendChild(el('label', { class: 'gen-campo' }, ['Ganancia (dBi)',
       num(c.gananciaDbi, 0.5, 0, 20, (v) => aplicar({ gananciaDbi: v }), c.yagi ? {} : { disabled: 'disabled' })]));
     caja.appendChild(el('p', { class: 'gen-meta', text: 'Los niveles de las señales son los que daría una antena isotrópica (0 dBi): la Yagi les suma su ganancia en la dirección de la que llegan.' }));
-    if (c.yagi) caja.appendChild(seccionApuntamiento(c));
+    if (c.yagi) {
+      // Factor de antena de la Yagi como transductor del FSH4 (como si se transfiriera con
+      // R&S InstrumentView): con el, el analizador mide intensidad de campo en dBµV/m
+      const msg = el('div', { class: 'gen-msg', 'data-yagi': 'transductor' });
+      caja.appendChild(el('button', {
+        class: 'gen-btn', type: 'button', text: 'Transferir factor de antena al FSH4',
+        title: `Crea el transductor ${NOMBRE_TRANSDUCTOR_YAGI} (dBµV/m) con la ganancia actual. Actívalo en el FSH4: AMPT > Transducer > Select Primary Transducer.`,
+        onclick: () => { msg.textContent = transferirFactorAntena(); }
+      }));
+      caja.appendChild(msg);
+      caja.appendChild(seccionApuntamiento(c));
+    }
 
     caja.appendChild(el('h4', { text: `Filtro paso banda BPF-1${c.bypass ? ' (BYPASS)' : ''}` }));
     caja.appendChild(el('label', { class: 'gen-campo' }, ['Centro f0 (MHz)',

@@ -242,8 +242,10 @@
   }
 
   // Panel con reticula y una traza: valores entre sup y sup - rango
-  function panelTraza(ctx, r, valores, sup, rango, color, dec, filas) {
+  // offsetEtiq: diferencia entre la unidad del eje y dBm (unidad, Ref Offset, transductor)
+  function panelTraza(ctx, r, valores, sup, rango, color, dec, filas, offsetEtiq) {
     const nf = filas || 5;
+    const off = Number(offsetEtiq) || 0;
     ctx.save();
     ctx.strokeStyle = '#3f5068';
     ctx.lineWidth = 0.6;
@@ -254,7 +256,7 @@
     for (let j = 0; j <= nf; j++) {
       const y = Math.round(r.y + (r.h / nf) * j) + 0.5;
       if (j > 0 && j < nf) { ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x + r.w, y); ctx.stroke(); }
-      texto(ctx, (sup - (rango / nf) * j).toFixed(dec), r.x - 4, y, { alin: 'right', tam: 7.4, peso: 500 });
+      texto(ctx, (sup + off - (rango / nf) * j).toFixed(dec), r.x - 4, y, { alin: 'right', tam: 7.4, peso: 500 });
     }
     ctx.strokeStyle = '#607594';
     ctx.strokeRect(Math.round(r.x) + 0.5, Math.round(r.y) + 0.5, Math.round(r.w), Math.round(r.h));
@@ -799,7 +801,7 @@
       const rango = Number(estado.rangoVerticalDb) || 100;
       const sup = ref + ((10 - (Number(estado.refPosicion) || 10)) / 10) * rango;
       const altoEsp = Math.round(g.plotH * 0.38);
-      panelTraza(ctx, { x: g.padLeft, y: g.padTop, w: g.plotW, h: altoEsp }, traza, sup, rango, '#fde047', 0, 4);
+      panelTraza(ctx, { x: g.padLeft, y: g.padTop, w: g.plotW, h: altoEsp }, traza, sup, rango, '#fde047', 0, 4, U.offsetNivelDb(estado));
       const y0 = g.padTop + altoEsp + 4;
       const altoW = g.plotH - altoEsp - 4;
       const filaH = 1.6;

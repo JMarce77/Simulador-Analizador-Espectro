@@ -145,3 +145,26 @@ Cómo se usan las cifras:
   - Con «BPF IN» (sin BYPASS), el DTF ve el filtro al final del cable. Fuera de banda refleja casi
     todo y tapa la antena; dentro de banda la antena se ve con la pérdida de ida y vuelta.
   - Opcionalmente es el DUT del analizador de redes (S21 y S11 complejos).
+
+## Transductores (manual 5.4)
+
+- **AMPT > Transducer**: transductor primario (dB o dBµV/m) y secundario (solo dB). Los dos se suman.
+- **Unidades**: con un factor de antena (dBµV/m) el eje, el Ref Level, los marcadores y las líneas
+  pasan a dBµV/m y no se puede elegir otra unidad (5.4.1). Con un transductor en dB la unidad no cambia.
+  No se simulan V/m, dBµA/m ni W/m².
+- **Fuera del rango definido** el factor vale 0 (5.4.3).
+- **Nivel de referencia**: se desplaza con el valor del transductor total de mayor módulo (5.4.2). El
+  Ref Level interno no cambia; la retícula se mueve con el desplazamiento.
+- **Interpolación**: lineal en dB frente a log f. El FSH4 usa un «spline modificado»; con tablas de
+  muchos puntos la diferencia es despreciable.
+- **Dónde se aplica**: en los modos Spectrum (barrido, Zero Span con el factor de la frecuencia
+  central y espurias) e Interference Analyzer, también en el espectrograma, no con el generador de seguimiento ni con sensores de potencia. Los
+  resultados numéricos de Channel Power, ACLR, etc. siguen en dBm.
+- **Datasets**: guardan los transductores activos y los vuelven a activar (5.4.4). PRESET los quita.
+- **Transductores de ejemplo** (valores típicos aproximados):
+  - `HL223`: antena log-periódica de 200 a 1300 MHz, unos 5.5 dBi.
+  - `CABLE-RG213-10M`: compensa la pérdida de 10 m de RG-213.
+  - `ATT-20DB`: compensa un atenuador externo de 20 dB.
+- **`YAGI-SG8`**: el generador transfiere el factor de antena de su Yagi, AF = 20·log f(MHz) − G − 29.79 dB/m,
+  de 30 MHz a 6 GHz. Con él, la intensidad de campo medida no depende de la ganancia de la antena:
+  E = P_iso + 77.2 + 20·log f(MHz).

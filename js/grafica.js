@@ -30,11 +30,27 @@
   function barridoNuevo(estado, semilla) {
     const fuente = fuenteModo(estado);
     if (fuente && typeof fuente.niveles === 'function') {
-      return fuente.niveles(estado, semilla, PUNTOS_TRAZA);
+      const niveles = fuente.niveles(estado, semilla, PUNTOS_TRAZA);
+      // Fuentes propias de otros modos (redes, DTF...) quedan sin transductor
+      if (estado.modo && estado.modo !== 'SPECTRUM') return niveles;
+      if (estado.spanCero) {
+        const fc = (Number(estado.frecuenciaCentroGhz) || 2.1) * 1e9;
+        return conTransductor(estado, niveles, fc, fc);
+      }
+      const r = rangoFisicoHz(estado);
+      return conTransductor(estado, niveles, r.inicio, r.fin);
     }
     if (!global.FSH4Senal) return new Array(PUNTOS_TRAZA).fill(-100);
     const r = rangoFisicoHz(estado);
-    return global.FSH4Senal.barrido(estado, r.inicio, r.fin, PUNTOS_TRAZA, (semilla * 7919 + 104729) >>> 0);
+    return conTransductor(estado, global.FSH4Senal.barrido(estado, r.inicio, r.fin, PUNTOS_TRAZA, (semilla * 7919 + 104729) >>> 0), r.inicio, r.fin);
+  }
+
+  // Transductor (manual 5.4): corrige la traza punto a punto; en Zero Span, con el factor de la
+  // frecuencia central. El espectrograma dibuja esta misma traza ya corregida.
+  function conTransductor(estado, niveles, inicioHz, finHz) {
+    const T = global.FSH4Transductores;
+    if (!T || !T.activo(estado)) return niveles;
+    return T.aplicar(estado, niveles, inicioHz, finHz);
   }
 
   // Lo que cambia los datos medidos (no incluye Ref Level ni el modo de traza)
@@ -46,7 +62,9 @@
       estado.atenuacionDb, !!estado.preamp, estado.modoBarrido,
       // El SWT cambia las muestras por pixel (detectores) y lo que se ve de las rafagas
       estado.tiempoBarridoMs,
-      global.FSH4Senal ? global.FSH4Senal.version() : 0
+      global.FSH4Senal ? global.FSH4Senal.version() : 0,
+      estado.transductorPrimario || '', estado.transductorSecundario || '',
+      global.FSH4Transductores ? global.FSH4Transductores.version() : 0
     ]);
   }
 
@@ -343,7 +361,7 @@
     const chBwMhz = Math.max(0.01, Number(estado.anchoCanalMhz));
     const spanMhz = Math.max(0.01, Number(estado.spanMhz));
     const centerGhz = Number(estado.frecuenciaCentroGhz) || 2.1;
-    const unidadEje = ejeY ? ejeY.unidad : (estado.unidadEje || 'dBm');
+    const unidadEje = ejeY ? ejeY.unidad : U.unidadNivel(estado);
     const offsetVisual = ejeY ? 0 : offsetVisualDb(estado);
     const fmtX = ejeX && typeof ejeX.fmt === 'function' ? ejeX.fmt : formatearFrecuenciaCorta;
 
@@ -789,6 +807,10 @@
     {
       const filas = [];
       if (filaNdb) filas.push(filaNdb);
+      // Nombre del transductor activo (manual 5.4)
+      if (!ejeY && global.FSH4Transductores && global.FSH4Transductores.activo(estado)) {
+        filas.push({ texto: `TDF: ${global.FSH4Transductores.rotulo(estado)}`, color: '#fde047' });
+      }
       if (estado.displayLineActiva) {
         filas.push({
           texto: `Display Line: ${(Number(estado.displayLineDbm) + offsetVisual).toFixed(1)} ${unidadEje}`,
