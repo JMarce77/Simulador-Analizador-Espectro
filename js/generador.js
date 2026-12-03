@@ -134,8 +134,8 @@
         emisores: [
           lte('LTE 800 (B20) DL', 806, 10, -20, { cellId: 101 }),
           lte('Móviles LTE 800 (UL)', 847, 10, -92, { estandar: 'LTE UL', origen: 'Usuarios', fluctuacionDb: 3 }),
-          ruido('Ruido amplificador TDT', 840, 60, -64, { fluctuacionDb: 1.5 }),
-          dvbt('TDT canal 47 (re-radiado)', 682, -45)
+          ruido('Ruido amplificador TDT', 840, 60, -64, { fluctuacionDb: 1.5, azimutDeg: 75 }),
+          dvbt('TDT canal 47 (re-radiado)', 682, -45, { azimutDeg: 75 })
         ],
         cable: cableBueno('LCF12-50J', 35),
         dut: dutFiltro()
@@ -149,8 +149,8 @@
       crear: () => ({
         emisores: [
           gsm('GSM 900 BCCH', 947.4, -22, 23),
-          cw('Oscilación del repetidor', 897.3, -38, { deriva: { amplitudHz: 400e3, periodoS: 4 }, fluctuacionDb: 3 }),
-          ruido('Ruido amplificado del repetidor', 897.5, 35, -72, { fluctuacionDb: 1 }),
+          cw('Oscilación del repetidor', 897.3, -38, { deriva: { amplitudHz: 400e3, periodoS: 4 }, fluctuacionDb: 3, azimutDeg: 140 }),
+          ruido('Ruido amplificado del repetidor', 897.5, 35, -72, { fluctuacionDb: 1, azimutDeg: 140 }),
           gsm('Móvil GSM (UL)', 902.4, -85, 23, { origen: 'Usuarios', intermitente: { periodoS: 2.3, ciclo: 0.5 } })
         ],
         cable: cableBueno('LCF12-50J', 35),
@@ -170,9 +170,9 @@
             wcdma('UMTS 2100 portadora 2', 2117.6, -14, 124),
             gsm('GSM 900 BCCH', 947.4, -22, 23),
             lte('LTE 1800 (B3) DL', 1815, 20, -15, { cellId: 202 }),
-            ruido('Inhibidor 900 MHz', 942.5, 35, 0, { intermitente: ciclo }),
-            ruido('Inhibidor 1800 MHz', 1842.5, 75, 1, { intermitente: ciclo }),
-            ruido('Inhibidor 2100 MHz', 2140, 60, 2, { intermitente: ciclo })
+            ruido('Inhibidor 900 MHz', 942.5, 35, 0, { intermitente: ciclo, azimutDeg: 220 }),
+            ruido('Inhibidor 1800 MHz', 1842.5, 75, 1, { intermitente: ciclo, azimutDeg: 220 }),
+            ruido('Inhibidor 2100 MHz', 2140, 60, 2, { intermitente: ciclo, azimutDeg: 220 })
           ],
           cable: cableBueno('LCF12-50J', 35),
           dut: dutFiltro()
@@ -186,8 +186,8 @@
       sugerencia: { modo: 'SPECTRUM', freqGhz: 0.705, spanMhz: 50, rbw: '30 kHz', refDbm: 0 },
       crear: () => ({
         emisores: [
-          dvbt('TDT canal 48', 690, -6, { aclrDbc: -36 }),
-          dvbt('TDT canal 45', 666, -12),
+          dvbt('TDT canal 48', 690, -6, { aclrDbc: -36, azimutDeg: 310 }),
+          dvbt('TDT canal 45', 666, -12, { azimutDeg: 310 }),
           lte('Móviles LTE 700 (UL)', 718, 10, -90, { estandar: 'LTE UL', origen: 'Usuarios', fluctuacionDb: 3 }),
           lte('LTE 700 (B28) DL', 773, 10, -20, { cellId: 404 })
         ],
@@ -205,9 +205,9 @@
         return {
           emisores: [
             lte('Móviles LTE 800 (UL)', 847, 10, -92, { estandar: 'LTE UL', origen: 'Usuarios', fluctuacionDb: 3 }),
-            ruido('Ráfaga SRD 868.3 MHz', 868.3, 0.15, -28, { intermitente: rafaga }),
-            ruido('Espurias de conmutación SRD', 864, 9, -78, { intermitente: rafaga }),
-            ruido('Telemetría LoRa 868.1 MHz', 868.1, 0.125, -60, { intermitente: { periodoS: 7, ciclo: 0.1, desfaseS: 2 } })
+            ruido('Ráfaga SRD 868.3 MHz', 868.3, 0.15, -28, { intermitente: rafaga, azimutDeg: 100 }),
+            ruido('Espurias de conmutación SRD', 864, 9, -78, { intermitente: rafaga, azimutDeg: 100 }),
+            ruido('Telemetría LoRa 868.1 MHz', 868.1, 0.125, -60, { intermitente: { periodoS: 7, ciclo: 0.1, desfaseS: 2 }, azimutDeg: 260 })
           ],
           cable: cableBueno('LCF12-50J', 35),
           dut: dutFiltro()
@@ -222,7 +222,7 @@
       crear: () => ({
         emisores: [
           { nombre: '5G NR n78 (TDD)', tipo: 'banda', estandar: 'NR', origen: 'BTS', fcHz: 3.5e9, anchoHz: 98e6, potenciaDbm: -14, aclrDbc: -45, fluctuacionDb: 1 },
-          ruido('Radioenlace FWA 3.47 GHz', 3470, 3.5, -38, { origen: 'Interferencia' })
+          ruido('Radioenlace FWA 3.47 GHz', 3470, 3.5, -38, { origen: 'Interferencia', azimutDeg: 35 })
         ],
         cable: cableBueno('LCF12-50J', 35),
         dut: dutFiltro()
@@ -590,7 +590,7 @@
   function cadenaGuardable() {
     const c = S().cadenaRx();
     const out = {};
-    ['yagi', 'gananciaDbi', 'bypass', 'f0Hz', 'anchoHz', 'tipo', 'orden', 'rizadoDb', 'comoDut'].forEach((k) => { out[k] = c[k]; });
+    ['yagi', 'gananciaDbi', 'apuntamientoDeg', 'fbDb', 'sllDb', 'bypass', 'f0Hz', 'anchoHz', 'tipo', 'orden', 'rizadoDb', 'comoDut'].forEach((k) => { out[k] = c[k]; });
     return out;
   }
 
@@ -978,10 +978,10 @@
       ? `${Number(esc.cable.longitudM)} m · ${(S().modelosCable[esc.cable.modelo] || {}).nombre || esc.cable.modelo}`
       : 'latiguillo 50 Ω';
     const bpfTxt = cad.bypass ? 'BYPASS' : `${fmtMhzCorto(cad.f0Hz)} / ${fmtMhzCorto(cad.anchoHz)}`;
-    const partes = ['SG-8 RF OUT', cad.yagi ? `Yagi ${cad.gananciaDbi} dBi` : null, `BPF-1 ${bpfTxt}`, cableTxt, 'FSH4 RF IN'].filter(Boolean);
+    const partes = ['SG-8 RF OUT', cad.yagi ? `Yagi ${cad.gananciaDbi} dBi apuntando a ${fmtGrados(cad.apuntamientoDeg)}` : null, `BPF-1 ${bpfTxt}`, cableTxt, 'FSH4 RF IN'].filter(Boolean);
     cuerpo.appendChild(el('div', { class: 'gen-esquema', 'aria-label': `Conexión: ${partes.join(', ')}` }, [
       el('span', { class: 'gen-bloque' }, [el('b', { text: 'SG-8' }), el('small', { text: 'RF OUT' })]),
-      cad.yagi ? el('span', { class: 'gen-bloque gen-bloque-yagi', title: 'Antena Yagi de recepción' }, [el('b', { text: 'YAGI' }), el('small', { text: `${cad.gananciaDbi} dBi` })]) : null,
+      cad.yagi ? el('span', { class: 'gen-bloque gen-bloque-yagi', title: 'Antena Yagi de recepción' }, [el('b', { text: 'YAGI' }), el('small', { 'data-lectura': 'yagi', text: `${cad.gananciaDbi} dBi · ${fmtGrados(cad.apuntamientoDeg)}` })]) : null,
       el('span', { class: `gen-bloque gen-bloque-bpf${cad.bypass ? ' bypass' : ''}`, title: 'Filtro paso banda sintonizable' }, [el('b', { text: 'BPF-1' }), el('small', { 'data-lectura': 'bpf', text: bpfTxt })]),
       el('span', { class: 'gen-cable' }, [el('i'), el('small', { text: cableTxt })]),
       el('span', { class: 'gen-bloque gen-bloque-fsh4' }, [el('b', { text: 'FSH4' }), el('small', { 'data-lectura': 'fsh4', text: 'RF IN 50 Ω' })])
@@ -1151,6 +1151,24 @@
       el('label', {}, [pot, el('span', { text: 'dBm' })]),
       slider
     ]));
+    // Direccion de llegada: solo cuenta con la antena Yagi
+    if (S().cadenaRx().yagi && !derivado) {
+      const az = el('input', { type: 'number', min: '0', max: '359', step: '1', class: 'gen-num gen-az', title: 'Azimut de llegada (°). Vacío en los móviles: llegan de todas partes', placeholder: em.origen === 'Usuarios' ? 'todas' : '0', 'data-azimut': String(i) });
+      const tieneAz = em.azimutDeg !== undefined && em.azimutDeg !== null && em.azimutDeg !== '';
+      if (tieneAz) az.value = em.azimutDeg;
+      const ganancia = el('span', { class: 'gen-rel' });
+      const pintarG = () => { ganancia.textContent = `${S().gananciaAntenaDbi(em).toFixed(1)} dBi`; };
+      az.addEventListener('change', () => {
+        const v = parseFloat(az.value);
+        if (az.value === '') delete em.azimutDeg;
+        else if (Number.isFinite(v)) em.azimutDeg = ((Math.round(v) % 360) + 360) % 360;
+        if (em.azimutDeg !== undefined) az.value = em.azimutDeg;
+        pintarG();
+        cambio();
+      });
+      pintarG();
+      fila.appendChild(el('div', { class: 'gen-fila2' }, [el('label', {}, [el('span', { text: 'Llega desde' }), az, el('span', { text: '°' })]), ganancia]));
+    }
     return fila;
   }
 
@@ -1288,6 +1306,113 @@
     return `${m >= 100 ? m.toFixed(0) : m >= 10 ? m.toFixed(1) : m.toFixed(2)} MHz`.replace(/\.0+ MHz$/, ' MHz');
   }
 
+  // ---------- Apuntamiento de la Yagi: mando, diagrama polar y emisores ----------
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function svgEl(tag, attrs) {
+    const e = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach((k) => e.setAttribute(k, attrs[k]));
+    return e;
+  }
+  const COLOR_ORIGEN = { BTS: '#4ade80', Usuarios: '#a5b4fc', Emplazamiento: '#fbbf24', Generador: '#38bdf8', Interferencia: '#f87171' };
+  const fmtGrados = (a) => `${Math.round(a) % 360}°`;
+
+  // Diagrama polar (norte arriba, azimut en sentido horario): lobulos de la Yagi girados con el
+  // apuntamiento, anillos cada 10 dB y un punto por emisor en su direccion de llegada
+  function dibujarPolar(svg) {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const c = S().cadenaRx();
+    const cx = 100;
+    const cy = 100;
+    const R = 78;
+    const pt = (azDeg, r) => {
+      const a = (azDeg * Math.PI) / 180;
+      return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+    };
+    const radio = (db) => R * Math.max(0, (db + 40) / 40);
+    [0, -10, -20, -30].forEach((db) => svg.appendChild(svgEl('circle', { cx, cy, r: radio(db), class: db === 0 ? 'gen-polar-anillo0' : 'gen-polar-anillo' })));
+    for (let a = 0; a < 360; a += 30) {
+      const [x, y] = pt(a, R);
+      svg.appendChild(svgEl('line', { x1: cx, y1: cy, x2: x, y2: y, class: 'gen-polar-radial' }));
+    }
+    [['N', 0], ['E', 90], ['S', 180], ['O', 270]].forEach(([t, a]) => {
+      const [x, y] = pt(a, R + 12);
+      const txt = svgEl('text', { x, y: y + 3.5, class: 'gen-polar-rumbo', 'text-anchor': 'middle' });
+      txt.textContent = t;
+      svg.appendChild(txt);
+    });
+    let d = '';
+    for (let a = 0; a <= 360; a += 2) {
+      const [x, y] = pt(c.apuntamientoDeg + a, radio(S().diagramaDb(a)));
+      d += `${a === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    }
+    svg.appendChild(svgEl('path', { d: `${d}Z`, class: 'gen-polar-lobulo' }));
+    const [px, py] = pt(c.apuntamientoDeg, R);
+    svg.appendChild(svgEl('line', { x1: cx, y1: cy, x2: px, y2: py, class: 'gen-polar-eje' }));
+    // Emisores con direccion (los moviles sin azimut llegan de todas partes y no se dibujan)
+    const vistos = {};
+    S().escenario().emisores.forEach((em) => {
+      if (em.apagado || em.pim) return;
+      const conAz = em.azimutDeg !== undefined && em.azimutDeg !== null && em.azimutDeg !== '';
+      if (!conAz && em.origen === 'Usuarios') return;
+      const az = conAz ? Number(em.azimutDeg) : 0;
+      const clave = `${Math.round(az)}|${em.origen}`;
+      const g = S().gananciaAntenaDbi(em);
+      if (vistos[clave]) { vistos[clave].nombres.push(em.nombre); vistos[clave].titulo.textContent = `${vistos[clave].nombres.join(', ')}\n${fmtGrados(az)} · ${g.toFixed(1)} dBi`; return; }
+      const [x, y] = pt(az, R + 4);
+      const grupo = svgEl('g', { class: 'gen-polar-emisor' });
+      grupo.appendChild(svgEl('circle', { cx: x, cy: y, r: 4.2, fill: COLOR_ORIGEN[em.origen] || COLOR_ORIGEN.Interferencia }));
+      const titulo = svgEl('title');
+      titulo.textContent = `${em.nombre}\n${fmtGrados(az)} · ${g.toFixed(1)} dBi`;
+      grupo.appendChild(titulo);
+      svg.appendChild(grupo);
+      vistos[clave] = { nombres: [em.nombre], titulo };
+    });
+  }
+
+  function seccionApuntamiento(c) {
+    const caja = el('div', { class: 'gen-apunte' });
+    const svg = svgEl('svg', { viewBox: '-14 -14 228 228', class: 'gen-polar', role: 'img', 'aria-label': 'Diagrama de radiación de la Yagi y direcciones de llegada' });
+    const numero = el('input', { type: 'number', min: '0', max: '359', step: '1', class: 'gen-num', 'data-yagi': 'apunte' });
+    const rueda = el('input', { type: 'range', min: '0', max: '359', step: '1', class: 'gen-slider', title: 'Girar la antena', 'data-yagi': 'rueda' });
+    const datos = el('p', { class: 'gen-meta gen-bpf-datos', 'data-yagi': 'datos' });
+    const pintarDatos = () => {
+      const k = S().cadenaRx();
+      numero.value = Math.round(k.apuntamientoDeg) % 360;
+      rueda.value = numero.value;
+      datos.textContent = `Haz a -3 dB ${k.anchoHazDeg.toFixed(0)}° · F/B ${k.fbDb} dB · lóbulos laterales -${k.sllDb} dB · media en 360° ${k.gananciaMediaDbi.toFixed(1)} dBi`;
+      const esq = panel && panel.querySelector('[data-lectura="yagi"]');
+      if (esq) esq.textContent = `${k.gananciaDbi} dBi · ${fmtGrados(k.apuntamientoDeg)}`;
+      dibujarPolar(svg);
+    };
+    // Girar la antena actualiza el analizador al momento, sin volver a pintar el panel
+    const girar = (v) => {
+      if (!Number.isFinite(v)) return;
+      S().fijarCadenaRx({ apuntamientoDeg: v });
+      refrescarAnalizador();
+      pintarDatos();
+    };
+    numero.addEventListener('change', () => girar(parseFloat(numero.value)));
+    rueda.addEventListener('input', () => girar(parseFloat(rueda.value)));
+    let arrastrando = false;
+    const desdePuntero = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const x = ev.clientX - (r.left + r.width / 2);
+      const y = ev.clientY - (r.top + r.height / 2);
+      girar((Math.atan2(x, -y) * 180) / Math.PI);
+    };
+    svg.addEventListener('pointerdown', (ev) => { arrastrando = true; if (svg.setPointerCapture) svg.setPointerCapture(ev.pointerId); desdePuntero(ev); });
+    svg.addEventListener('pointermove', (ev) => { if (arrastrando) desdePuntero(ev); });
+    svg.addEventListener('pointerup', () => { arrastrando = false; });
+    svg.addEventListener('pointercancel', () => { arrastrando = false; });
+    caja.appendChild(svg);
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Apuntamiento (°)', numero]));
+    caja.appendChild(rueda);
+    caja.appendChild(datos);
+    caja.appendChild(el('p', { class: 'gen-meta', text: 'Arrastra sobre el diagrama o mueve el mando para girar la antena. Para localizar un interferente, busca el apuntamiento con el que su nivel es máximo; con el lóbulo trasero baja unos F/B dB.' }));
+    pintarDatos();
+    return caja;
+  }
+
   // Cadena de recepcion: antena Yagi y filtro paso banda BPF-1 sintonizable
   function seccionRecepcion() {
     const c = S().cadenaRx();
@@ -1311,7 +1436,8 @@
     caja.appendChild(el('label', { class: 'gen-campo' }, ['Entrada', ant]));
     caja.appendChild(el('label', { class: 'gen-campo' }, ['Ganancia (dBi)',
       num(c.gananciaDbi, 0.5, 0, 20, (v) => aplicar({ gananciaDbi: v }), c.yagi ? {} : { disabled: 'disabled' })]));
-    caja.appendChild(el('p', { class: 'gen-meta', text: 'Los niveles de las señales son los que daría una antena isotrópica (0 dBi): la Yagi les suma su ganancia.' }));
+    caja.appendChild(el('p', { class: 'gen-meta', text: 'Los niveles de las señales son los que daría una antena isotrópica (0 dBi): la Yagi les suma su ganancia en la dirección de la que llegan.' }));
+    if (c.yagi) caja.appendChild(seccionApuntamiento(c));
 
     caja.appendChild(el('h4', { text: `Filtro paso banda BPF-1${c.bypass ? ' (BYPASS)' : ''}` }));
     caja.appendChild(el('label', { class: 'gen-campo' }, ['Centro f0 (MHz)',

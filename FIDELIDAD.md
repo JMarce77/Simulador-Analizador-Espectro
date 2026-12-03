@@ -122,8 +122,16 @@ Cómo se usan las cifras:
 
 ## Cadena de recepción: antena Yagi y filtro BPF-1 (generador)
 
-- **Yagi**: ganancia fija (0–20 dBi, por defecto 11 dBi) sumada a todas las señales. Los niveles del
-  escenario son los que daría una antena isotrópica. Sin diagrama de radiación (pendiente).
+- **Yagi**: ganancia de 0 a 20 dBi (por defecto 11 dBi) en el eje. Los niveles del escenario son los
+  que daría una antena isotrópica. Diagrama horizontal (estimado, forma típica de una Yagi):
+  - Ancho del haz a −3 dB a partir de la ganancia: θ3 = √(30000/G) (Kraus; unos 49° con 11 dBi).
+  - Lóbulo principal parabólico en dB, −12·(Δ/θ3)², como el modelo de 3GPP TR 36.814.
+  - Lóbulos laterales a −15 dB con nulos entre ellos, lóbulo trasero a −18 dB (F/B) y suelo de −40 dB.
+  - Cada señal llega desde su azimut (`azimutDeg`, 0° por defecto). Los interferentes del catálogo
+    tienen direcciones distintas a la de la estación (0°).
+  - Los móviles sin azimut llegan de todas partes y reciben la ganancia media del diagrama en 360°.
+  - Los armónicos y las bandas laterales AM llegan de la misma dirección que su portadora.
+  - Sin plano vertical, polarización ni multitrayecto.
 - **BPF-1**: filtro de cavidades sintonizable, Butterworth o Chebyshev (rizado 0.5 dB) de 2 a 8
   polos, con la transformación paso bajo → paso banda Ω = (f² − f0²)/(f·BW). El ancho es el de −3 dB
   y se limita al 0.2–50 % de f0.

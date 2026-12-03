@@ -125,7 +125,7 @@
         lista.push({
           nombre: `${em.nombre} (H${orden})`, tipo: em.tipo === 'cw' ? 'cw' : 'ruido', origen: em.origen,
           fcHz: em.fcHz * orden, anchoHz: (em.anchoHz || 0) * orden,
-          potenciaDbm: em.potenciaDbm + Number(dbc), apagado: em.apagado, armonicoDe: em.nombre
+          potenciaDbm: em.potenciaDbm + Number(dbc), apagado: em.apagado, armonicoDe: em.nombre, azimutDeg: em.azimutDeg
         });
       });
     });
@@ -145,7 +145,8 @@
       const p = em.potenciaDbm + 20 * Math.log10(m / 2);
       [-1, 1].forEach((lado) => lista.push({
         nombre: `${em.nombre} (AM ${lado < 0 ? 'LSB' : 'USB'})`, tipo: 'cw', origen: em.origen,
-        fcHz: em.fcHz + lado * fm, anchoHz: 0, potenciaDbm: p, apagado: em.apagado, bandaLateralDe: em.nombre
+        fcHz: em.fcHz + lado * fm, anchoHz: 0, potenciaDbm: p, apagado: em.apagado, bandaLateralDe: em.nombre,
+        azimutDeg: em.azimutDeg
       }));
     });
     return lista;
@@ -163,15 +164,18 @@
   }
 
   // ---------- Cadena de recepcion: antena Yagi -> filtro paso banda BPF-1 -> cable -> FSH4 ----------
-  // yagi: con la antena, cada emisor llega con la ganancia de la Yagi (sus niveles son los que
-  //       daria una antena isotropica de 0 dBi). Sin ella, conexion directa (latiguillo).
+  // yagi: con la antena, cada emisor llega con la ganancia de la Yagi en su direccion de llegada
+  //       (sus niveles son los que daria una antena isotropica de 0 dBi). Sin ella, conexion
+  //       directa (latiguillo). Diagrama horizontal en diagramaDb; apuntamiento en grados (0-360,
+  //       sentido horario como un azimut). Cada emisor llega desde azimutDeg (0 por defecto); los
+  //       moviles (origen 'Usuarios') sin azimut llegan de todas partes: ganancia media del diagrama.
   // BPF-1: filtro de cavidades sintonizable. Respuesta Butterworth o Chebyshev de orden n con la
   //       transformacion paso bajo -> paso banda Ω = (f² - f0²) / (f·BW), BW a -3 dB. Perdida de
   //       insercion por el Q de las cavidades (Qu) y rechazo maximo limitado (fugas, acoplamientos).
   //       BYPASS: un rele lo puentea (por defecto, para no cambiar los escenarios).
   const TIPOS_FILTRO = ['Butterworth', 'Chebyshev'];
   const CADENA_INICIAL = {
-    yagi: false, gananciaDbi: 11,
+    yagi: false, gananciaDbi: 11, apuntamientoDeg: 0, fbDb: 18, sllDb: 15,
     bypass: true, f0Hz: 2.14e9, anchoHz: 20e6, tipo: 'Butterworth', orden: 5, rizadoDb: 0.5,
     qu: 3000, rechazoDb: 80, perdidaConectoresDb: 0.2,
     comoDut: false
@@ -184,6 +188,9 @@
     const p = parcial || {};
     ['yagi', 'bypass', 'comoDut'].forEach((k) => { if (typeof p[k] === 'boolean') cadena[k] = p[k]; });
     if (p.gananciaDbi !== undefined) cadena.gananciaDbi = limitar(p.gananciaDbi, 0, 20, cadena.gananciaDbi);
+    if (Number.isFinite(Number(p.apuntamientoDeg))) cadena.apuntamientoDeg = normalizarAzimut(Number(p.apuntamientoDeg));
+    if (p.fbDb !== undefined) cadena.fbDb = limitar(p.fbDb, 6, 35, cadena.fbDb);
+    if (p.sllDb !== undefined) cadena.sllDb = limitar(p.sllDb, 6, 30, cadena.sllDb);
     if (p.f0Hz !== undefined) cadena.f0Hz = limitar(p.f0Hz, 30e6, 6e9, cadena.f0Hz);
     if (Number(p.anchoHz) > 0) cadena.anchoHz = Number(p.anchoHz);
     if (TIPOS_FILTRO.indexOf(p.tipo) >= 0) cadena.tipo = p.tipo;
@@ -198,7 +205,44 @@
     return cadenaRx();
   }
   function cadenaRx() {
-    return Object.assign({}, cadena, { perdidaInsercionDb: perdidaInsercionDb() });
+    return Object.assign({}, cadena, { perdidaInsercionDb: perdidaInsercionDb(), anchoHazDeg: anchoHazDeg(), gananciaMediaDbi: gananciaMediaDbi() });
+  }
+
+  // ---------- Diagrama de radiacion horizontal de la Yagi ----------
+  function normalizarAzimut(a) {
+    const r = ((a % 360) + 360) % 360;
+    return Math.round(r * 10) / 10 % 360;
+  }
+  // Ancho del haz a -3 dB a partir de la ganancia (Kraus: G ≈ 30000 / θ²; plano H ≈ plano E)
+  function anchoHazDeg() {
+    return Math.min(180, Math.sqrt(30000 / Math.pow(10, cadena.gananciaDbi / 10)));
+  }
+  // Ganancia relativa (dB, <= 0) a deltaDeg grados del eje:
+  //  - lobulo principal parabolico en dB (-3 dB a ±θ3/2, como el modelo de 3GPP TR 36.814),
+  //  - lobulos laterales a -SLL dB con nulos entre ellos, separados un ancho de haz,
+  //  - lobulo trasero a -F/B dB centrado en 180°,
+  //  - suelo de -40 dB (nulos reales, multitrayecto).
+  function diagramaDb(deltaDeg) {
+    const d = Math.abs(((((deltaDeg + 180) % 360) + 360) % 360) - 180);
+    const t3 = anchoHazDeg();
+    const principal = -12 * Math.pow(d / t3, 2);
+    let lateral = -Infinity;
+    if (d > t3 * 0.9) lateral = -cadena.sllDb - 2 * (d - t3) / t3 - 22 * Math.pow(Math.sin((Math.PI * (d - t3 * 0.9)) / (t3 * 0.9)), 2);
+    const trasero = -cadena.fbDb - 12 * Math.pow((180 - d) / Math.max(t3 * 1.4, 1), 2);
+    return Math.max(-40, principal, lateral, trasero);
+  }
+  // Ganancia media sobre 360° (emisores que llegan de todas partes), en dBi
+  function gananciaMediaDbi() {
+    let s = 0;
+    for (let a = 0; a < 360; a += 1) s += Math.pow(10, diagramaDb(a + 0.5) / 10);
+    return cadena.gananciaDbi + 10 * Math.log10(s / 360);
+  }
+  // Ganancia de la Yagi (dBi) para un emisor, segun de donde llega
+  function gananciaAntenaDbi(em) {
+    const az = Number(em.azimutDeg);
+    const conAzimut = em.azimutDeg !== undefined && em.azimutDeg !== null && em.azimutDeg !== '' && Number.isFinite(az);
+    if (!conAzimut && em.origen === 'Usuarios') return gananciaMediaDbi();
+    return cadena.gananciaDbi + diagramaDb((conAzimut ? az : 0) - cadena.apuntamientoDeg);
   }
   function reiniciarCadenaRx() {
     Object.assign(cadena, CADENA_INICIAL);
@@ -296,10 +340,11 @@
   // guardan su ganancia media (rxG) y la forma del filtro se aplica punto a punto en
   // potenciaEnRbw y potenciaBanda (factor |H(f)|² / rxG), asi que el flanco recorta la señal.
   function conCadenaRx(emisores) {
-    const g = cadena.yagi ? cadena.gananciaDbi : 0;
     const filtrar = !cadena.bypass;
-    if (!g && !filtrar) return emisores;
+    if (!cadena.yagi && !filtrar) return emisores;
+    const mediaYagi = cadena.yagi ? gananciaMediaDbi() : 0;
     return emisores.map((em) => {
+      const g = !cadena.yagi ? 0 : (em.origen === 'Usuarios' && (em.azimutDeg === undefined || em.azimutDeg === null || em.azimutDeg === '')) ? mediaYagi : gananciaAntenaDbi(em);
       const c = Object.assign({}, em, { potenciaDbm: em.potenciaDbm + g });
       if (!filtrar || em.apagado) return c;
       if (em.tipo === 'cw') {
@@ -1218,6 +1263,8 @@
     reiniciarCadenaRx,
     filtroDb,
     TIPOS_FILTRO,
+    diagramaDb,
+    gananciaAntenaDbi,
     tiempoS,
     fijarReloj,
     escenarios: () => escenarios,

@@ -218,4 +218,60 @@
     G().restaurarTodo();
     igual(S().reflexionesCable(cab, 2.05e9, 2.15e9).length, cab.reflexiones.length, 'en BYPASS el DTF no cambia');
   });
+  prueba('Yagi: diagrama de radiacion y apuntamiento hacia el interferente', () => {
+    G().restaurarTodo();
+    G().seleccionar('repetidor-ilegal-900');
+    S().fijarCadenaRx({ yagi: true, gananciaDbi: 11, apuntamientoDeg: 0 });
+    const k = S().cadenaRx();
+    cerca(S().diagramaDb(0), 0, 1e-9, 'maximo en el eje');
+    cerca(S().diagramaDb(k.anchoHazDeg / 2), -3, 0.05, '-3 dB a medio ancho de haz');
+    cerca(S().diagramaDb(180), -k.fbDb, 0.01, 'lobulo trasero a -F/B');
+    esperar(k.anchoHazDeg > 35 && k.anchoHazDeg < 65, `haz realista para 11 dBi: ${k.anchoHazDeg.toFixed(1)}°`);
+    const osc = () => S().escenarioEfectivo().emisores.find((e) => e.nombre === 'Oscilación del repetidor');
+    const bcch = () => S().escenarioEfectivo().emisores.find((e) => e.nombre === 'GSM 900 BCCH');
+    // El marco de pruebas fija el reloj: la fluctuacion de la oscilacion no cambia entre lecturas
+    S().fijarCadenaRx({ yagi: false });
+    const original = osc();
+    S().fijarCadenaRx({ yagi: true });
+    const lejos = osc().potenciaDbm;
+    S().fijarCadenaRx({ apuntamientoDeg: 140 });
+    const enfocado = osc().potenciaDbm;
+    cerca(enfocado, original.potenciaDbm + 11, 0.5, 'apuntando al repetidor: ganancia maxima');
+    esperar(enfocado > lejos + 15, `girar la antena hacia el repetidor sube su nivel: ${lejos.toFixed(1)} -> ${enfocado.toFixed(1)} dBm`);
+    esperar(bcch().potenciaDbm < S().escenario().emisores[0].potenciaDbm + 11 - 10, 'la BTS (0°) queda fuera del lobulo');
+    S().fijarCadenaRx({ apuntamientoDeg: 320 });
+    cerca(osc().potenciaDbm, original.potenciaDbm + 11 - k.fbDb, 0.5, 'de espaldas: baja F/B dB');
+    // Moviles sin azimut: llegan de todas partes con la ganancia media
+    const ue = S().escenarioEfectivo().emisores.find((e) => e.origen === 'Usuarios');
+    const ueOrig = S().escenario().emisores.find((e) => e.origen === 'Usuarios');
+    cerca(ue.potenciaDbm, ueOrig.potenciaDbm + k.gananciaMediaDbi, 0.01, 'moviles: ganancia media en 360°');
+    // Panel: diagrama polar, mando y azimut de cada señal
+    G().pintarPanel();
+    document.querySelectorAll('.gen-pestana')[document.querySelectorAll('.gen-pestana').length - 1].click();
+    esperar(!!document.querySelector('.gen-polar .gen-polar-lobulo'), 'diagrama polar con el lobulo');
+    esperar(document.querySelectorAll('.gen-polar-emisor').length >= 2, 'emisores dibujados en su direccion');
+    const rueda = document.querySelector('[data-yagi="rueda"]');
+    rueda.value = '140';
+    rueda.dispatchEvent(new Event('input'));
+    cerca(S().cadenaRx().apuntamientoDeg, 140, 0.01, 'el mando gira la antena');
+    esperar(/140°/.test(document.querySelector('[data-lectura="yagi"]').textContent), 'el esquema muestra el apuntamiento');
+    esperar(!!document.querySelector('[data-azimut]'), 'cada señal tiene su azimut de llegada');
+    igual(G().exportarEstado().cadenaRx.apuntamientoDeg, 140, 'el apuntamiento se guarda con la sesion');
+    G().restaurarTodo();
+    igual(S().cadenaRx().apuntamientoDeg, 0, 'el estado inicial apunta a 0°');
+  });
+
+  prueba('Yagi: los armonicos llegan de la misma direccion que su portadora', () => {
+    G().restaurarTodo();
+    G().seleccionar('laboratorio-libre');
+    const tono = S().escenario().emisores[0];
+    tono.azimutDeg = 90;
+    S().notificarCambio();
+    S().fijarCadenaRx({ yagi: true, apuntamientoDeg: 90 });
+    const ef = S().escenarioEfectivo().emisores;
+    const h2 = ef.find((e) => e.armonicoDe === tono.nombre);
+    esperar(!!h2, 'el tono tiene armonicos');
+    cerca(h2.potenciaDbm, tono.potenciaDbm + Number(tono.armonicosDbc[0]) + S().cadenaRx().gananciaDbi, 0.01, 'H2 con la ganancia del eje');
+    G().restaurarTodo();
+  });
 })();
