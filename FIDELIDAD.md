@@ -168,3 +168,29 @@ Cómo se usan las cifras:
 - **`YAGI-SG8`**: el generador transfiere el factor de antena de su Yagi, AF = 20·log f(MHz) − G − 29.79 dB/m,
   de 30 MHz a 6 GHz. Con él, la intensidad de campo medida no depende de la ganancia de la antena:
   E = P_iso + 77.2 + 20·log f(MHz).
+
+## Demodulación AM / FM (manual 5.2.6.8, «Demodulating Signals»)
+
+- **Menú**: MARKER > Marker Function > AM Demodulation / FM Demodulation, Time... (100 ms a 500 s) y
+  Volume... (0 a 100 %). Al encender el demodulador se apagan el Noise Marker y el contador.
+- **Qué se demodula**: la señal en la frecuencia del marcador activo, en Zero Span la frecuencia
+  central. En el dominio de la frecuencia se oye durante «Time» y después se calla mientras termina
+  el barrido (SWT); en Zero Span suena sin parar. El barrido de la pantalla no se detiene.
+- **AM**: tensión de vídeo a la salida del RBW referida al Ref Level (una señal en el Ref Level llega
+  al fondo de escala; por eso hay que ajustarlo).
+  - Una portadora con otras rayas dentro del RBW da un tono de batido de amplitud A_i/V_ref. Así se
+    oyen las bandas laterales AM, y solo si el RBW las deja pasar.
+  - Las señales a ráfagas rápidas (menos de 0.25 s) dan pulsos: el zumbido de 217 Hz de GSM.
+  - El ruido y las señales digitales dan un soplido.
+- **FM**: discriminador sobre la señal más fuerte del RBW, con fondo de escala de ±RBW/2 (estimado).
+  - Una señal FM da su tono, de amplitud Δf/(RBW/2).
+  - El soplido baja con la C/N, como en la limitación de FM: sin portadora sopla a fondo.
+  - Las bandas laterales simétricas de una AM se anulan (la AM pura no tiene FM).
+  - Una raya más débil a Δf da un tono de batido de desviación (A_i/A_d)·Δf.
+- **Modulación FM en el generador** (`fm: { fmHz, desvioHz }`): rayas en fc + n·fm con potencia
+  J_n(β)², β = Δf/fm. Se conserva la potencia total y la portadora se anula con β = 2.405. La
+  envolvente constante hace que en AM no se oiga.
+- **Audio**: síntesis con Web Audio en bloques de 0.2 s con recorte suave. La hoja de datos no da el
+  nivel ni el ancho de banda de audio: son estimaciones.
+- **Escenario «Walkie-talkie PMR446 en FM»** en Medidas guiadas: rayas de Bessel, demodulación FM y nulo
+  de la portadora al poner la desviación en 2.405 kHz.

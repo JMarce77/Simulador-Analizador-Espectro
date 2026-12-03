@@ -807,6 +807,11 @@
     {
       const filas = [];
       if (filaNdb) filas.push(filaNdb);
+      // Demodulador del marcador (manual 5.2.6.8)
+      if (!ejeY && (estado.funcDemod === 'AM' || estado.funcDemod === 'FM') && global.FSH4Demodulador && global.FSH4Demodulador.disponible(estado)) {
+        const tiempo = estado.spanCero ? 'continuous' : `${Number(estado.demodTiempoMs) / 1000 >= 1 ? +(Number(estado.demodTiempoMs) / 1000).toFixed(1) + ' s' : Number(estado.demodTiempoMs) + ' ms'}`;
+        filas.push({ texto: `${estado.funcDemod} Demod  Vol ${Number(estado.demodVolumenPct)} %  Time ${tiempo}`, color: '#a5f3fc' });
+      }
       // Nombre del transductor activo (manual 5.4)
       if (!ejeY && global.FSH4Transductores && global.FSH4Transductores.activo(estado)) {
         filas.push({ texto: `TDF: ${global.FSH4Transductores.rotulo(estado)}`, color: '#fde047' });

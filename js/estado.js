@@ -16,6 +16,9 @@
     impedanciaOhm: 50,         // 50 o 75 ohm (manual 5.2.2.7)
     refOffsetDb: 0,            // distinto de 0 -> punto rojo en "Ref:" (manual 5.2.2.4)
     unidadEje: 'dBm',          // unidad del eje vertical (manual 5.2.2.3)
+    funcDemod: '',             // demodulador del marcador: '', 'AM' o 'FM' (manual 5.2.6.8)
+    demodTiempoMs: 1000,       // tiempo de demodulacion en el marcador: 100 ms a 500 s
+    demodVolumenPct: 50,       // volumen de la demodulacion: 0 a 100 %
     transductorPrimario: '',   // factor de transductor primario (manual 5.4): '' = ninguno
     transductorSecundario: '', // factor secundario, solo en dB (manual 5.4)
     displayLineActiva: false,  // display line (manual 5.2.7)

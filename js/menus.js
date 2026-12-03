@@ -345,7 +345,12 @@
             `${marca(e.funcNoiseId)} Noise`,
             `${marca(e.funcCountId)} Frequency Count`,
             `Frequency Count Resolution: ${e.funcCountRes || 'Low'}`,
-            `${marca(e.ndbActivo)} n dB Down`
+            `${marca(e.ndbActivo)} n dB Down`,
+            // Demodulacion en el marcador con el altavoz (manual 5.2.6.8, "Demodulating Signals")
+            `${marca(e.funcDemod === 'AM')} AM Demodulation`,
+            `${marca(e.funcDemod === 'FM')} FM Demodulation`,
+            `Time...: ${formatearTiempoBarrido(Number(e.demodTiempoMs) || 1000)}`,
+            `Volume...: ${Number.isFinite(Number(e.demodVolumenPct)) ? Number(e.demodVolumenPct) : 50} %`
           ], '');
         }, conSub)
       ]
@@ -1127,13 +1132,27 @@
       const e = global.FSH4Estado.obtener();
       const act = marcadorActivo(e);
       const patch = {};
-      if (op.indexOf('Noise') >= 0) {
+      const demod = op.match(/\] (AM|FM) Demodulation/);
+      if (demod) {
+        // Seleccionar de nuevo el demodulador activo lo apaga. Al encenderlo, el FSH4 apaga el
+        // Noise Marker y el contador de frecuencia (manual 5.2.6.8)
+        const nuevo = e.funcDemod === demod[1] ? '' : demod[1];
+        patch.funcDemod = nuevo;
+        if (nuevo) { patch.funcNoiseId = null; patch.funcCountId = null; }
+        patch.estadoBarridoTexto = nuevo ? `${nuevo} Demodulation On` : 'Demodulation Off';
+      } else if (op.indexOf('Time...') === 0) {
+        abrirCampo('demodTiempoMs');
+      } else if (op.indexOf('Volume...') === 0) {
+        abrirCampo('demodVolumenPct');
+      } else if (op.indexOf('Noise') >= 0) {
         // Seleccionar de nuevo una funcion activa la desactiva (manual 5.2.6.8)
         patch.funcNoiseId = e.funcNoiseId ? null : (act ? act.id : null);
+        if (patch.funcNoiseId) patch.funcDemod = '';
       } else if (op.indexOf('Frequency Count Resolution') === 0) {
         patch.funcCountRes = e.funcCountRes === 'High' ? 'Low' : 'High';
       } else if (op.indexOf('Frequency Count') >= 0) {
         patch.funcCountId = e.funcCountId ? null : (act ? act.id : null);
+        if (patch.funcCountId) patch.funcDemod = '';
       } else if (op.indexOf('n dB Down') >= 0) {
         if (e.ndbActivo && campoAbierto && parametroSeleccionado === 'ndbDown') {
           patch.ndbActivo = false;
@@ -1558,6 +1577,32 @@
         const nuevo = Math.max(swtMinimoMs(e), Math.min(SWT_MAX_MS, actual + direccion * paso));
         global.FSH4Estado.actualizar({ tiempoBarridoMs: Number(nuevo.toFixed(2)), autoTiempoBarrido: false });
       }
+    },
+    // Demodulacion (manual 5.2.6.8): tiempo de escucha en el marcador, de 100 ms a 500 s
+    demodTiempoMs: {
+      etiqueta: 'Demod Time:',
+      magnitud: 'ms',
+      valor: (e) => formatearTiempoBarrido(Number(e.demodTiempoMs) || 1000),
+      confirmar: (val, raw, unidad) => {
+        const v = Math.max(100, Math.min(500000, val));
+        const u = String(unidad || '').toUpperCase();
+        const aviso = v !== val ? `Demod Time ${raw} -> ${formatearTiempoBarrido(v)}${u.includes('HZ') ? '' : ' (ENTER = ns, use MHz = ms)'}` : '';
+        global.FSH4Estado.actualizar({ demodTiempoMs: Number(v.toFixed(1)), estadoBarridoTexto: aviso });
+      },
+      paso: (direccion, porCursor, e) => {
+        const actual = Number(e.demodTiempoMs) || 1000;
+        const nuevo = direccion > 0 ? actual * 2 : actual / 2;
+        global.FSH4Estado.actualizar({ demodTiempoMs: Math.max(100, Math.min(500000, Math.round(nuevo))) });
+      }
+    },
+    // Volumen de la demodulacion: 0 a 100 %
+    demodVolumenPct: {
+      etiqueta: 'Volume:',
+      valor: (e) => `${Number.isFinite(Number(e.demodVolumenPct)) ? Number(e.demodVolumenPct) : 50} %`,
+      confirmar: (val) => global.FSH4Estado.actualizar({ demodVolumenPct: Math.round(Math.max(0, Math.min(100, val))) }),
+      paso: (direccion, porCursor, e) => global.FSH4Estado.actualizar({
+        demodVolumenPct: Math.max(0, Math.min(100, (Number.isFinite(Number(e.demodVolumenPct)) ? Number(e.demodVolumenPct) : 50) + direccion * 10))
+      })
     },
     // Retardo del disparo (manual 5.1.4.4): desplaza el barrido respecto al flanco
     triggerDelayMs: {

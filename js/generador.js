@@ -330,6 +330,17 @@
       })
     },
     {
+      id: 'fm-pmr446', categoria: 'Medidas guiadas', nombre: 'Walkie-talkie PMR446 en FM: demodulación y rayas de Bessel',
+      descripcion: 'Un walkie-talkie PMR446 (canal 1, 446.00625 MHz) transmite en FM de banda estrecha con un tono de 1 kHz y ±2.5 kHz de desviación (índice β = 2.5). El espectro son rayas cada 1 kHz con amplitudes de Bessel J_n(β); el ancho de Carson, 2·(Δf + fm) = 7 kHz, contiene casi toda la potencia.',
+      comoVerlo: 'Con span de 20 kHz y RBW de 100 Hz se ven las rayas. Para oírlo, sube el RBW a 30 kHz (que pase toda la señal), pon un marcador en la portadora y elige MARKER > Marker Function > FM Demodulation: suena el tono de 1 kHz. Con AM Demodulation no se oye nada, porque la envolvente de una señal FM es constante. Si en Señales pones la desviación en 2.405 kHz (β = 2.405), la portadora desaparece.',
+      sugerencia: { modo: 'SPECTRUM', freqGhz: 0.44600625, spanMhz: 0.02, rbw: '100 Hz', refDbm: -20 },
+      crear: () => ({
+        emisores: [cw('Walkie PMR446 canal 1', 446.00625, -30, { origen: 'Generador', fm: { fmHz: 1000, desvioHz: 2500 } })],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutFiltro()
+      })
+    },
+    {
       id: 'bts-espurias', categoria: 'Medidas guiadas', nombre: 'Estación base UMTS con una espuria fuera de límites',
       descripcion: 'Medida de espurias de una estación base UMTS 2100 de 43 dBm a través de un acoplador de 30 dB y un filtro de rechazo de 40 dB para la portadora. El oscilador local fuga en 1950 MHz con -8 dBm en el conector de la estación y supera el límite de -13 dBm de la categoría A. Las espurias del reloj (245.76 MHz) y del convertidor (2457.6 MHz) están dentro del límite.',
       comoVerlo: 'MEAS > Meas Mode > Spurious Emission con Ref Offset de 30 dB (AMPT): barrido de 9 kHz a 3.6 GHz por tramos con RBW de 1 kHz a 1 MHz, banda de la portadora (2110-2170 MHz ± 12.5 MHz) excluida y una tabla con el pico de cada tramo. El tramo de 1 GHz a 2097.5 MHz falla.',
@@ -862,6 +873,7 @@
       'Referencia': 'Referencia',
       'Interferencia externa': 'Interferencias externas',
       'Problema del emplazamiento': 'Problemas del emplazamiento',
+      'Medidas guiadas': 'Medidas guiadas',
       'Importado': 'Importados de fichero'
     };
     Object.keys(NOMBRES_CATEGORIA).forEach((cat) => {
@@ -1100,6 +1112,7 @@
     const t = [];
     if (em.intermitente) t.push(Number(em.intermitente.periodoS) < 0.1 ? `ráfagas de ${tiempoLegible(em.intermitente.periodoS * em.intermitente.ciclo)} cada ${tiempoLegible(em.intermitente.periodoS)}` : `intermitente ${em.intermitente.periodoS} s`);
     if (em.am) t.push(`AM ${em.am.profundidadPct} % con ${em.am.fmHz >= 1000 ? (em.am.fmHz / 1000) + ' kHz' : em.am.fmHz + ' Hz'}`);
+    if (em.fm) t.push(`FM ±${+(em.fm.desvioHz / 1000).toFixed(3)} kHz con ${em.fm.fmHz >= 1000 ? (em.fm.fmHz / 1000) + ' kHz' : em.fm.fmHz + ' Hz'} (β ${(em.fm.desvioHz / em.fm.fmHz).toFixed(2)})`);
     if (em.deriva) t.push(`deriva ±${Math.round(em.deriva.amplitudHz / 1e3)} kHz`);
     if (em.fluctuacionDb) t.push(`fluctúa ±${em.fluctuacionDb} dB`);
     if (em.pim) t.push('depende de f1 y f2');
@@ -1153,6 +1166,24 @@
       el('label', {}, [pot, el('span', { text: 'dBm' })]),
       slider
     ]));
+    // Modulacion del tono: profundidad AM o desviacion FM
+    if (em.am || em.fm) {
+      const esAm = !!em.am;
+      const mod = el('input', {
+        type: 'number', class: 'gen-num', step: esAm ? '5' : '0.005', min: '0', max: esAm ? '100' : '100',
+        title: esAm ? 'Profundidad de modulación AM (%)' : 'Desviación de pico FM (kHz)', 'data-modulacion': String(i)
+      });
+      mod.value = esAm ? em.am.profundidadPct : +(em.fm.desvioHz / 1000).toFixed(4);
+      mod.addEventListener('change', () => {
+        const v = parseFloat(mod.value);
+        if (!Number.isFinite(v) || v < 0) return;
+        if (esAm) em.am.profundidadPct = Math.min(100, v);
+        else em.fm.desvioHz = Math.min(100e3, v * 1000);
+        cambio();
+        pintar();
+      });
+      fila.appendChild(el('div', { class: 'gen-fila2' }, [el('label', {}, [el('span', { text: esAm ? 'Profundidad' : 'Desviación' }), mod, el('span', { text: esAm ? '%' : 'kHz' })])]));
+    }
     // Direccion de llegada: solo cuenta con la antena Yagi
     if (S().cadenaRx().yagi && !derivado) {
       const az = el('input', { type: 'number', min: '0', max: '359', step: '1', class: 'gen-num gen-az', title: 'Azimut de llegada (°). Vacío en los móviles: llegan de todas partes', placeholder: em.origen === 'Usuarios' ? 'todas' : '0', 'data-azimut': String(i) });

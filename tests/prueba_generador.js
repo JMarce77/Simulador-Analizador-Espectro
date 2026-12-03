@@ -8,8 +8,10 @@
   const G = () => window.FSH4Generador;
   const S = () => window.FSH4Senal;
 
-  prueba('Catalogo: 16 escenarios (15 casos y el laboratorio libre) y panel lateral', () => {
-    igual(G().catalogo().length, 16, 'escenarios');
+  prueba('Catalogo: 17 escenarios (16 casos y el laboratorio libre) y panel lateral', () => {
+    igual(G().catalogo().length, 17, 'escenarios');
+    // Todas las categorias del catalogo aparecen en la lista del panel
+    G().catalogo().forEach((c) => esperar(!!document.querySelector(`.gen-select option[value="${c.id}"]`), `${c.id} en la lista`));
     esperar(!!document.getElementById('gen-panel'), 'falta el panel');
     igual(S().idEscenario(), 'wcdma-2100', 'escenario inicial');
   });

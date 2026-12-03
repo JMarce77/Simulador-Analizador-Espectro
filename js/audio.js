@@ -87,6 +87,8 @@
   }
 
   global.FSH4Audio = {
+    // Contexto de audio listo para sonar (null sin interaccion previa o con el audio apagado)
+    contexto: asegurarContexto,
     clicTecla: reproducirClicTecla,
     pitidoLimite: reproducirPitidoLimite,
     setHabilitado: setHabilitado,

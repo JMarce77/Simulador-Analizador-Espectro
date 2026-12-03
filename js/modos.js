@@ -59,7 +59,7 @@
     'rangoVerticalDb', 'unidadEje', 'rbw', 'vbw', 'rbwAuto', 'vbwAuto', 'detector', 'detectorAuto', 'tiempoBarridoMs',
     'autoTiempoBarrido', 'modoBarrido', 'modoTraza', 'marcadores', 'marcadorActivoId', 'mostrarLimitesCanal', 'vistaFrecuencia',
     'freqOffsetMhz', 'limiteSupDbm', 'limiteInfDbm', 'displayLineActiva', 'displayLineDbm', 'trazaMemoria', 'mostrarMemoria',
-    'traceMath', 'mostrarTrace2', 'ultimaTrazaCapturada', 'unidadPotencia', 'ndbActivo', 'funcNoiseId', 'funcCountId', 'busquedaLimitesOn',
+    'traceMath', 'mostrarTrace2', 'ultimaTrazaCapturada', 'unidadPotencia', 'ndbActivo', 'funcNoiseId', 'funcCountId', 'funcDemod', 'busquedaLimitesOn',
     'preamp', 'attModo', 'atenuacionDb', 'atenuacionManual', 'spanCero'
   ];
 
@@ -67,7 +67,7 @@
     marcadores: null, marcadorActivoId: null, modoTraza: 'Clear/Write', mostrarMemoria: false, trazaMemoria: null,
     traceMath: 'Off', mostrarTrace2: false, ultimaTrazaCapturada: null, limiteSupDbm: null, limiteInfDbm: null,
     displayLineActiva: false, freqOffsetMhz: 0, vistaFrecuencia: 'center', refPosicion: 10, unidadEje: 'dBm',
-    estandarActivo: '', mostrarLimitesCanal: false, modoBarrido: 'Continuous', ndbActivo: false, funcNoiseId: null,
+    estandarActivo: '', mostrarLimitesCanal: false, modoBarrido: 'Continuous', ndbActivo: false, funcNoiseId: null, funcDemod: '',
     funcCountId: null, busquedaLimitesOn: false, preamp: false, attModo: 'Auto Low Distortion', atenuacionManual: false,
     spanCero: false
   };

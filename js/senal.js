@@ -152,6 +152,47 @@
     return lista;
   }
 
+  // Funcion de Bessel de primera especie J_n(x): (1/π)·∫0^π cos(nτ - x·sin τ) dτ (Simpson, 400 tramos)
+  function besselJ(n, x) {
+    const N = 400;
+    const h = Math.PI / N;
+    let s = 0;
+    for (let i = 0; i <= N; i++) {
+      const tau = i * h;
+      const v = Math.cos(n * tau - x * Math.sin(tau));
+      s += (i === 0 || i === N ? 1 : (i % 2 ? 4 : 2)) * v;
+    }
+    return (s * h) / 3 / Math.PI;
+  }
+
+  //   fm: { fmHz, desvioHz }                       modulacion FM con un tono de fmHz y desviacion de
+  //        pico desvioHz: indice β = Δf/fm. El espectro son rayas en fc + n·fm con J_n(β)² de la
+  //        potencia (la portadora, J_0(β)²: se anula con β = 2.405). Se toman las rayas hasta
+  //        |n| = β + 4 (mas alla del ancho de Carson, 2·(Δf + fm)).
+  function conModulacionFm(emisores) {
+    if (!emisores.some((em) => em.fm)) return emisores;
+    const lista = [];
+    emisores.forEach((em) => {
+      const fm = em.fm ? Math.abs(Number(em.fm.fmHz) || 0) : 0;
+      const dev = em.fm ? Math.abs(Number(em.fm.desvioHz) || 0) : 0;
+      if (!(fm > 0 && dev > 0)) { lista.push(em); return; }
+      const beta = dev / fm;
+      const nMax = Math.ceil(beta + 4);
+      const comun = { tipo: 'cw', anchoHz: 0, origen: em.origen, apagado: em.apagado, fmDe: em.nombre, azimutDeg: em.azimutDeg, intermitente: em.intermitente };
+      for (let n = -nMax; n <= nMax; n++) {
+        const j = besselJ(Math.abs(n), beta) * (n < 0 && Math.abs(n) % 2 ? -1 : 1);
+        const p = em.potenciaDbm + 20 * Math.log10(Math.max(Math.abs(j), 1e-10));
+        if (n === 0) {
+          // La propia portadora conserva su nombre y sus datos (lectura del generador, marcadores...)
+          lista.push(Object.assign({}, em, { potenciaDbm: p, fmDe: em.nombre }));
+        } else {
+          lista.push(Object.assign({}, comun, { nombre: `${em.nombre} (FM ${n > 0 ? '+' : ''}${n})`, fcHz: em.fcHz + n * fm, potenciaDbm: p }));
+        }
+      }
+    });
+    return lista;
+  }
+
   // Escenario con el estado de cada emisor en el instante t (por defecto, ahora)
   // (primero la variacion en el tiempo y despues las bandas laterales AM y los armonicos,
   // que siguen a su portadora)
@@ -363,7 +404,7 @@
     const e = esc || escenario();
     if (!salidaRf) return Object.assign({}, e, { emisores: [] });
     const variados = variarEmisores(e, t);
-    const finales = conCadenaRx(conArmonicos(conModulacionAm(variados)));
+    const finales = conCadenaRx(conArmonicos(conModulacionFm(conModulacionAm(variados))));
     return finales === e.emisores ? e : Object.assign({}, e, { emisores: finales });
   }
 
@@ -1285,6 +1326,7 @@
     sobrecarga,
     nivelDisparoVideoDbm,
     enRafaga,
+    besselJ,
     toiDbm,
     shiDbm,
     ruidoFaseDbcHz,
