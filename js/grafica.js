@@ -205,9 +205,10 @@
     return { fallo, viola };
   }
 
-  // Densidad de ruido en dBm/Hz en el pixel del marcador, promediando 4 pixeles a cada lado
-  // (manual 5.2.6.8). Usa el RBW; no aplica correcciones propias del detector.
-  function densidadRuidoDbmHz(estado, niveles, indice) {
+  // Densidad de ruido en dBm/Hz en el pixel del marcador (manual 5.2.6.8): media en potencia
+  // del pixel del marcador y 4 a cada lado, corregida por el detector (Max/Auto Peak leen el
+  // ruido por encima de su media) y referida al ancho de banda de ruido del filtro RBW.
+  function densidadRuidoDbmHz(estado, niveles, indice, inicioHz, finHz) {
     const n = niveles.length;
     let suma = 0;
     let cuenta = 0;
@@ -218,8 +219,42 @@
       cuenta++;
     }
     if (!cuenta) return null;
+    const S = global.FSH4Senal;
     const rbwHz = Math.max(1, parsearFrecuenciaMhz(estado.rbw, 0.03) * 1e6);
-    return 10 * Math.log10(suma / cuenta) - 10 * Math.log10(rbwHz);
+    const enbwHz = rbwHz * (S ? S.ENBW_GAUSS : 1.0645);
+    const mediaDet = S && Number.isFinite(inicioHz) ? S.mediaDetectorRuido(estado, inicioHz, finHz, n) : 1;
+    return 10 * Math.log10(suma / cuenta / mediaDet) - 10 * Math.log10(enbwHz);
+  }
+
+  // Contador de frecuencia (manual 5.2.6.8): se para en el marcador y mide la frecuencia con la
+  // referencia interna, con resolucion de 0.1 Hz (Low) o 0.1 mHz (High). Solo es exacto con un
+  // tono al menos 20 dB por encima del ruido; con menos S/N el ruido mueve la lectura.
+  // ruido01 es un numero en [0, 1) que cambia con cada barrido (para la dispersion).
+  function contarFrecuenciaHz(estado, fMarcadorHz, pasoHz, ruido01) {
+    const S = global.FSH4Senal;
+    const rbwHz = Math.max(1, parsearFrecuenciaMhz(estado.rbw, 0.03) * 1e6);
+    const res = estado.funcCountRes === 'High' ? 1e-4 : 0.1;
+    const redondear = (f) => Math.round(f / res) * res;
+    const dispersion = (sigmaHz) => sigmaHz * 2 * (ruido01 - 0.5);
+    if (!S) return redondear(fMarcadorHz);
+    // El tono mas fuerte que cae dentro del filtro en la posicion del marcador
+    const ventana = Math.max(rbwHz, pasoHz);
+    const esc = S.escenarioMedido(estado);
+    let tono = null;
+    esc.emisores.forEach((em) => {
+      if (em.apagado || em.tipo !== 'cw' || !(em.fcHz > 0)) return;
+      if (Math.abs(em.fcHz - fMarcadorHz) > ventana) return;
+      if (!tono || em.potenciaDbm > tono.potenciaDbm) tono = em;
+    });
+    const ruidoDbm = S.danlDbmHz(estado, fMarcadorHz) + 10 * Math.log10(rbwHz * S.ENBW_GAUSS);
+    if (!tono) {
+      // Solo ruido o señal modulada: la lectura salta dentro del filtro
+      return redondear(fMarcadorHz + dispersion(rbwHz / 2));
+    }
+    const snDb = tono.potenciaDbm - ruidoDbm;
+    if (snDb >= 20) return redondear(tono.fcHz);
+    // Por debajo de 20 dB de S/N el error crece con el ruido (amplitud relativa del ruido)
+    return redondear(tono.fcHz + dispersion((rbwHz / 2) * Math.pow(10, -snDb / 20)));
   }
 
   // Cruce del umbral a partir de un pixel, hacia la izquierda (paso -1) o la derecha (+1).
@@ -622,7 +657,8 @@
         const freqGhz = startGhz + pt.normX * (stopGhz - startGhz);
         const esDelta = m.tipo === 'D' && m.id > 1 && m1;
         const esSeleccionado = m.id === idxActivo;
-        const contado = estado.funcCountId === m.id;
+        const esDeltaM = m.tipo === 'D' && m.id > 1 && m1;
+        const contado = estado.funcCountId === m.id && !esDeltaM && !ejeX;
         // Con el contador de frecuencia el simbolo cambia de M1 a C (manual 5.2.6.8)
         const etiqueta = contado ? 'C' : `${m.tipo === 'D' ? 'D' : 'M'}${m.id}`;
 
@@ -657,16 +693,22 @@
           fTxt = ejeX ? `${dif < 0 ? '-' : ''}${fmtX(Math.abs(dif))}` : formatearFrecuenciaMarcador(dif);
           nTxt = `${(pt.levelDb - pt1.levelDb).toFixed(2)} dB`;
           if (estado.funcNoiseId === m.id) {
-            const dens = densidadRuidoDbmHz(estado, nivelesDb, idx);
+            const dens = densidadRuidoDbmHz(estado, nivelesDb, idx, startGhz * 1e9, stopGhz * 1e9);
             if (dens !== null) nTxt = `${(dens - pt1.levelDb).toFixed(2)} dBc/Hz`;
           }
         } else {
-          fTxt = contado
-            ? `${freqGhz.toFixed(estado.funcCountRes === 'High' ? 10 : 7)} GHz`
-            : (ejeX ? fmtX(freqGhz) : formatearFrecuenciaMarcador(freqGhz));
+          if (contado) {
+            // Lectura del contador en MHz con la resolucion elegida (0.1 Hz o 0.1 mHz)
+            const pasoHz = ((stopGhz - startGhz) * 1e9) / Math.max(1, tracePoints - 1);
+            const ruido01 = Math.abs(pt.levelDb * 1000.37) % 1;
+            const fHz = contarFrecuenciaHz(estado, freqGhz * 1e9, pasoHz, ruido01);
+            fTxt = `${(fHz / 1e6).toFixed(estado.funcCountRes === 'High' ? 10 : 7)} MHz`;
+          } else {
+            fTxt = ejeX ? fmtX(freqGhz) : formatearFrecuenciaMarcador(freqGhz);
+          }
           nTxt = `${(pt.levelDb + offsetVisual).toFixed(2)} ${unidadEje}`;
           if (estado.funcNoiseId === m.id) {
-            const dens = densidadRuidoDbmHz(estado, nivelesDb, idx);
+            const dens = densidadRuidoDbmHz(estado, nivelesDb, idx, startGhz * 1e9, stopGhz * 1e9);
             if (dens !== null) nTxt = `${dens.toFixed(2)} dBm/Hz`;
           }
         }

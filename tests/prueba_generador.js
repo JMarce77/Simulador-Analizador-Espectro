@@ -110,4 +110,28 @@
     igual(!!S().escenario().emisores[0].apagado, true, 'primera senal apagada');
     document.querySelector('.gen-tab').click();
   });
+  prueba('Tecla RF ON/OFF: corta todas las señales sin tocar sus casillas y se guarda con la sesion', () => {
+    G().seleccionar('wcdma-2100');
+    A.tecla('btn-freq'); A.teclear('2.1', 'GHz/-dBm');
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    const conRf = Math.max.apply(null, A.traza());
+    const tecla = document.querySelector('.gen-tecla-rf');
+    esperar(!!tecla, 'falta la tecla RF ON/OFF');
+    igual(tecla.getAttribute('aria-pressed'), 'true', 'arranca con la salida activa');
+    tecla.click();
+    igual(S().salidaRf(), false, 'salida cortada');
+    const sinRf = Math.max.apply(null, A.traza());
+    esperar(conRf > sinRf + 20, `sin RF solo queda ruido: ${conRf.toFixed(1)} -> ${sinRf.toFixed(1)} dBm`);
+    esperar(G().escenario().emisores.every((em) => !em.apagado), 'las casillas de las señales no cambian');
+    esperar(document.getElementById('gen-panel').classList.contains('rf-off'), 'panel en RF OFF');
+    esperar(/RF OFF/.test(document.querySelector('[data-lectura="pie"]').textContent), 'el display indica RF OFF');
+    igual(G().exportarEstado().salidaRf, false, 'se guarda con la sesion');
+    document.querySelector('.gen-tecla-rf').click();
+    igual(S().salidaRf(), true, 'salida de nuevo activa');
+    cerca(Math.max.apply(null, A.traza()), conRf, 3, 'vuelve el escenario');
+    G().importarEstado({ salidaRf: false });
+    igual(S().salidaRf(), false, 'se recupera de la sesion guardada');
+    G().restaurarTodo();
+    igual(S().salidaRf(), true, 'el estado inicial tiene la salida activa');
+  });
 })();

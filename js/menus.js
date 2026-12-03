@@ -2080,10 +2080,30 @@
     ajustarParametroPorPaso(direccion, true);
   }
 
+  // Al abrir la pagina el equipo esta apagado, como uno real sobre la mesa: hay que pulsar
+  // POWER. Ese primer encendido conserva la sesion recuperada en lugar de volver a los
+  // valores de arranque.
+  let conservarAlEncender = false;
+  function apagarAlCargar() {
+    if (!global.FSH4Estado) return;
+    limpiarBuffer();
+    campoAbierto = false;
+    conservarAlEncender = true;
+    global.FSH4Estado.actualizar({ encendido: false, subdesplegable: null });
+    refrescarPantalla();
+  }
+
   function alternarEncendido() {
     if (!global.FSH4Estado) return;
     const estado = global.FSH4Estado.obtener();
     const nuevoEstado = !(estado.encendido !== false);
+    if (nuevoEstado && conservarAlEncender) {
+      conservarAlEncender = false;
+      global.FSH4Estado.actualizar({ encendido: true, subdesplegable: null, estadoBarridoTexto: '' });
+      aplicarMenu(menuRaiz(global.FSH4Estado.obtener()));
+      return;
+    }
+    conservarAlEncender = false;
     if (!nuevoEstado) {
       limpiarBuffer();
       campoAbierto = false;
@@ -2401,6 +2421,7 @@
     moverVertical: moverVertical,
     moverDireccion: moverDireccion,
     alternarEncendido: alternarEncendido,
+    apagarAlCargar: apagarAlCargar,
     capturarPantalla: capturarPantalla,
     escribir: escribirCaracter,
     borrar: borrarCaracter,

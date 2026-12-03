@@ -154,8 +154,17 @@
   // Escenario con el estado de cada emisor en el instante t (por defecto, ahora)
   // (primero la variacion en el tiempo y despues las bandas laterales AM y los armonicos,
   // que siguen a su portadora)
+  // Tecla RF ON/OFF del generador: con la salida cortada no llega ninguna señal al FSH4.
+  // El cable y el DUT (DTF, Network Analyzer) no salen del generador y se mantienen.
+  let salidaRf = true;
+  function fijarSalidaRf(on) {
+    salidaRf = !!on;
+    version += 1;
+  }
+
   function escenarioEfectivo(esc, t) {
     const e = esc || escenario();
+    if (!salidaRf) return Object.assign({}, e, { emisores: [] });
     const variados = variarEmisores(e, t);
     const finales = conArmonicos(conModulacionAm(variados));
     return finales === e.emisores ? e : Object.assign({}, e, { emisores: finales });
@@ -625,9 +634,7 @@
     // exponenciales, independientes cada ~1/VBW.
     // Ancho de banda estadistico de un filtro gaussiano, (∫|H|²)²/∫|H|⁴ = 1.505·RBW: es el que
     // fija cuantas muestras de potencia de ruido independientes caben en un tiempo dado.
-    const tPixelS = swtS / Math.max(1, n);
-    const mVideo = Math.max(1, rbw / vbw);
-    const nVideo = Math.max(1, tPixelS * 1.505 * Math.min(rbw, vbw)) / nSub;     // por submuestra
+    const { mVideo, nVideo } = muestrasDetector(rbw, vbw, swtS, n, nSub);
     const AUTO = detector === 'Auto Peak';
     const MAX = AUTO || detector === 'Max Peak' || detector === 'Quasi Peak';
     const MIN = detector === 'Min Peak';
@@ -666,6 +673,42 @@
     // usan el maximo; el minimo va aparte para dibujar el ancho del ruido.
     if (AUTO) salida.minimos = minimos;
     return salida;
+  }
+
+  // Muestras de ruido que combina el detector (ver barrido): mVideo muestras de FI por muestra
+  // de video y nVideo muestras de video por submuestra en frecuencia
+  function muestrasDetector(rbw, vbw, swtS, n, nSub) {
+    const tPixelS = swtS / Math.max(1, n);
+    return {
+      mVideo: Math.max(1, rbw / vbw),
+      nVideo: Math.max(1, tPixelS * 1.505 * Math.min(rbw, vbw)) / nSub
+    };
+  }
+
+  // Valor medio (en potencia lineal, ruido de media 1) que da el detector sobre ruido puro con
+  // los ajustes actuales. El Noise Marker divide por el para corregir el detector (manual 5.2.6.8):
+  // Max Peak y Auto Peak leen el ruido por encima de su media, Min Peak por debajo.
+  function mediaDetectorRuido(estado, inicioHz, finHz, n) {
+    const detector = estado.detector || 'Auto Peak';
+    const max = detector === 'Auto Peak' || detector === 'Max Peak' || detector === 'Quasi Peak';
+    const min = detector === 'Min Peak';
+    if (!max && !min) return 1;                 // RMS, Average y Sample: la media es la del ruido
+    const rbw = Math.max(1, parsearHz(estado.rbw, 30e3));
+    const vbw = Math.max(1, parsearHz(estado.vbw, 300e3));
+    const paso = n > 1 ? Math.abs(finHz - inicioHz) / (n - 1) : 0;
+    const nSub = Math.max(4, Math.min(12, Math.ceil(paso / (rbw / 2))));
+    const swtS = Math.max(1e-6, (Number(estado.tiempoBarridoMs) || 100) / 1000);
+    const { mVideo, nVideo } = muestrasDetector(rbw, vbw, swtS, n, nSub);
+    // El pixel toma el maximo (o el minimo) de nSub submuestras de nVideo muestras cada una:
+    // media por cuadratura sobre la distribucion de ese extremo
+    const nTotal = Math.max(1, nVideo) * nSub;
+    const K = 400;
+    let suma = 0;
+    for (let k = 0; k < K; k++) {
+      const u = (k + 0.5) / K;
+      suma += cuantilGammaMedia1(mVideo, max ? Math.pow(u, 1 / nTotal) : 1 - Math.pow(1 - u, 1 / nTotal));
+    }
+    return suma / K;
   }
 
   // Cuantil p de Gamma(a)/a (media 1): ruido en potencia promediado sobre a muestras.
@@ -926,6 +969,8 @@
     escenario,
     escenarioEfectivo,
     notificarCambio,
+    fijarSalidaRf,
+    salidaRf: () => salidaRf,
     tiempoS,
     fijarReloj,
     escenarios: () => escenarios,
@@ -937,6 +982,7 @@
     barrido,
     barridoTiempo,
     potenciaEnRbw,
+    mediaDetectorRuido,
     potenciaBanda,
     potenciaTotal,
     danlDbmHz,

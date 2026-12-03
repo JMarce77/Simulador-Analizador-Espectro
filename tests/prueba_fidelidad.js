@@ -228,4 +228,76 @@
     cerca(bien, -49.2, 1, 'ACLR con Ref -10 dBm');
     esperar(mal > bien + 2, `ACLR con Ref -20 dBm (${mal.toFixed(1)}) peor que con -10 dBm (${bien.toFixed(1)})`);
   });
+  // Marcador 1 en fHz y una funcion de Marker Function (MARKER > softkey 6)
+  function marcadorCon(fHz, funcion) {
+    A.tecla('btn-marker');
+    window.FSH4Menus.cancelar();
+    Est().actualizar({ marcadores: [{ id: 1, tipo: 'M', indice: indice(fHz) }], marcadorActivoId: 1 });
+    A.sk(5); A.elegir(funcion);
+    window.FSH4Menus.cancelar();
+  }
+  const numero = (txt) => parseFloat(String(txt).split(' ')[0]);
+
+  prueba('Noise Marker (manual 5.2.6.8): el DANL en dBm/Hz con cualquier detector', () => {
+    const t = tono(900e6, -30);
+    t.apagado = true;
+    G().notificarCambio();
+    A.tecla('btn-freq'); A.teclear('900', 'MHz/dBm');
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    ajustar({ rbw: '100 kHz', vbw: '300 kHz' });
+    attManual(0);
+    marcadorCon(900e6, 'Noise');
+    ['Auto Peak', 'Max Peak', 'RMS', 'Sample'].forEach((det) => {
+      // Media de varios barridos: cada lectura usa 9 pixeles y fluctua algo
+      let suma = 0;
+      for (let k = 1; k <= 8; k += 1) {
+        ajustar({ detector: det, detectorAuto: false });
+        window.FSH4Grafica.fijarSemilla(k);
+        A.traza();
+        const l = window.FSH4Grafica.listaMarcadores()[0];
+        esperar(/ dBm\/Hz$/.test(l.nivel), 'unidad dBm/Hz: ' + l.nivel);
+        suma += numero(l.nivel);
+      }
+      cerca(suma / 8, -146, 1, 'Noise Marker con ' + det);
+    });
+  });
+
+  prueba('Frequency Count (manual 5.2.6.8): frecuencia real del tono con 0.1 Hz o 0.1 mHz; simbolo C', () => {
+    tono(900001234.5, -30);
+    A.tecla('btn-freq'); A.teclear('900', 'MHz/dBm');
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    marcadorCon(900001234.5, 'Frequency Count');
+    A.traza();
+    let l = window.FSH4Grafica.listaMarcadores()[0];
+    igual(l.etiqueta, 'C', 'el simbolo cambia de M1 a C');
+    igual(l.frecuencia, '900.0012345 MHz', 'Low: 0.1 Hz de resolucion, frecuencia exacta del tono');
+    A.sk(5); A.elegir('Frequency Count Resolution');
+    window.FSH4Menus.cancelar();
+    A.traza();
+    l = window.FSH4Grafica.listaMarcadores()[0];
+    esperar(/^900\.0012345\d{3} MHz$/.test(l.frecuencia) && Math.abs(numero(l.frecuencia) - 900.0012345) < 1e-9, 'High: 0.1 mHz: ' + l.frecuencia);
+    // Seleccionar de nuevo la funcion la desactiva
+    A.sk(5); A.elegir('] Frequency Count');
+    window.FSH4Menus.cancelar();
+    A.traza();
+    igual(window.FSH4Grafica.listaMarcadores()[0].etiqueta, 'M1', 'contador desactivado');
+  });
+
+  prueba('Frequency Count: con menos de 20 dB de S/N el ruido mueve la lectura', () => {
+    // Ruido en 100 kHz de RBW: unos -95.7 dBm; el tono queda unos 5 dB por encima
+    tono(900e6, -91);
+    A.tecla('btn-freq'); A.teclear('900', 'MHz/dBm');
+    A.tecla('btn-span'); A.teclear('10', 'MHz/dBm');
+    ajustar({ rbw: '100 kHz', vbw: '300 kHz' });
+    attManual(0);
+    marcadorCon(900e6, 'Frequency Count');
+    const errores = [];
+    for (let k = 1; k <= 6; k += 1) {
+      window.FSH4Grafica.fijarSemilla(k);
+      A.traza();
+      errores.push(Math.abs(numero(window.FSH4Grafica.listaMarcadores()[0].frecuencia) * 1e6 - 900e6));
+    }
+    esperar(errores.some((e) => e > 1), 'alguna lectura se aparta: ' + errores.map((e) => e.toFixed(0)).join(', ') + ' Hz');
+    esperar(errores.every((e) => e <= 50e3 * Math.pow(10, -4.5 / 20)), 'dentro del filtro: ' + errores.map((e) => e.toFixed(0)).join(', ') + ' Hz');
+  });
 })();

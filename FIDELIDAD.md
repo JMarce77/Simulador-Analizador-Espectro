@@ -103,6 +103,10 @@ Cómo se usan las cifras:
   - Se excluye la banda de la portadora (Carrier Start–Stop) y 12.5 MHz más a cada lado.
   - Las tablas de límites de cada estándar del equipo real no están reproducidas.
 
+**Funciones de marcador (manual 5.2.6.8)**
+- Noise Marker: media en potencia del píxel del marcador y 4 a cada lado, dividida por el ancho de banda de ruido del RBW (1.0645·RBW) y corregida por el detector. Max Peak y Auto Peak se dividen por la media que dan sobre ruido puro con los ajustes actuales, calculada con la misma estadística que el barrido. Min Peak se corrige igual, y RMS, Average y Sample no necesitan corrección. El manual no da las cifras de corrección del equipo real.
+- Frequency Count: con un tono a 20 dB o más sobre el ruido da su frecuencia exacta, redondeada a 0.1 Hz (Low) o 0.1 mHz (High). La referencia interna se considera perfecta: no se simula el error del TCXO. Con menos S/N, la lectura se aparta hasta (RBW/2)·10^(−S/N/20). Sin tono (ruido o señal modulada), salta dentro de ±RBW/2.
+
 **Medidor de potencia**
 - El modo Power Meter usa el mismo DANL, pero no la distorsión ni la compresión del analizador.
 

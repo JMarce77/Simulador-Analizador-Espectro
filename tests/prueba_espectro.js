@@ -24,6 +24,19 @@
     esperar(!E().autoTiempoBarrido, 'queda en manual');
   });
 
+  prueba('Al cargar arranca apagado; el primer POWER conserva la sesion y los siguientes vuelven al arranque', () => {
+    window.FSH4Estado.actualizar({ frecuenciaCentroGhz: 0.9 });
+    window.FSH4Menus.apagarAlCargar();
+    igual(E().encendido, false, 'apagado al cargar');
+    esperar(document.getElementById('fsh4-display').classList.contains('powered-off'), 'pantalla apagada');
+    window.FSH4Menus.alternarEncendido();          // POWER
+    igual(E().encendido, true, 'encendido');
+    igual(E().frecuenciaCentroGhz, 0.9, 'conserva la sesion recuperada');
+    window.FSH4Menus.alternarEncendido();          // apagar
+    window.FSH4Menus.alternarEncendido();          // encender de nuevo
+    igual(E().frecuenciaCentroGhz, 1.8, 'un encendido normal vuelve a los valores de arranque');
+  });
+
   prueba('Manual SWP Time: aviso cuando el valor se ajusta al limite (ENTER = ns)', () => {
     A.tecla('btn-sweep');
     A.sk(1);

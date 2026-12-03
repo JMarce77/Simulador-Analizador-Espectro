@@ -339,6 +339,8 @@
       window.FSH4Controles.iniciar();
       window.FSH4Menus.iniciar();
       window.FSH4Persistencia.iniciar();   // recupera la sesion anterior
+      // Arranca apagado: hay que pulsar POWER (las pruebas automaticas lo encuentran encendido)
+      if (!window.FSH4_PRUEBAS) window.FSH4Menus.apagarAlCargar();
     })();
   </script>
 </body>

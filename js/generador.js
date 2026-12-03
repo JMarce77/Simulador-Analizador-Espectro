@@ -415,7 +415,7 @@
     } else if (modo === 'SPECTRUM') Me.aplicarMenu('SPECTRUM');
     else Me.aplicarMenu(Me.menuRaiz(E.obtener()));
     refrescarAnalizador();
-    return 'Analizador configurado';
+    return S().salidaRf() ? 'Analizador configurado' : 'Analizador configurado (salida en RF OFF: pulsa RF ON/OFF)';
   }
 
   // ===================================================================================
@@ -562,7 +562,8 @@
       id: S().idEscenario(),
       objetivoLibre,
       importados: CATALOGO.filter((c) => c.importado).map((c) => c.original),
-      modificados
+      modificados,
+      salidaRf: S().salidaRf()
     };
   }
 
@@ -577,6 +578,7 @@
       }
     });
     if (Number.isInteger(g.objetivoLibre)) objetivoLibre = g.objetivoLibre;
+    if (typeof g.salidaRf === 'boolean') S().fijarSalidaRf(g.salidaRf);
     if (g.id && entradaCatalogo(g.id)) S().seleccionarEscenario(g.id);
     refrescarAnalizador();
     pintar();
@@ -801,6 +803,8 @@
     const cuerpo = el('div', { class: 'gen-body' });
     panel.appendChild(pestana);
     panel.appendChild(cuerpo);
+    // Tornillos del frontal en las cuatro esquinas
+    ['si', 'sd', 'ii', 'id'].forEach((pos) => panel.appendChild(el('span', { class: `gen-tornillo ${pos}`, 'aria-hidden': 'true' })));
     document.body.appendChild(panel);
     pintar();
     ajustarAlAnalizador();
@@ -825,10 +829,20 @@
     const esc = S().escenario();
     if (pestanaActiva === 'cable' && !esc.cable) pestanaActiva = 'escenario';
 
-    // Cabecera y selector (siempre visibles)
+    // Placa frontal del equipo (siempre visible): modelo, margen de frecuencias y cierre
     cuerpo.appendChild(el('div', { class: 'gen-titulo' }, [
-      el('span', { text: 'Generador de escenarios RF' }),
-      el('button', { class: 'gen-cerrar', type: 'button', title: 'Cerrar', text: '×', onclick: () => panel.classList.remove('abierto') })
+      el('span', { class: 'gen-placa' }, [
+        el('b', { class: 'gen-modelo', text: 'SG-8' }),
+        el('span', { class: 'gen-modelo-txt', text: 'RF SCENARIO GENERATOR' }),
+        el('span', { class: 'gen-modelo-rango', text: '9 kHz … 8 GHz' })
+      ]),
+      el('button', { class: 'gen-cerrar', type: 'button', title: 'Cerrar', 'aria-label': 'Cerrar el generador', text: '×', onclick: () => panel.classList.remove('abierto') })
+    ]));
+    // Display del equipo: lectura de frecuencia y nivel de la señal principal
+    cuerpo.appendChild(el('div', { class: 'gen-display', 'aria-live': 'polite' }, [
+      el('div', { class: 'gen-lectura' }, [el('span', { class: 'gen-lectura-etq', text: 'FREQ' }), el('span', { class: 'gen-lectura-val', 'data-lectura': 'freq' })]),
+      el('div', { class: 'gen-lectura' }, [el('span', { class: 'gen-lectura-etq', text: 'LEVEL' }), el('span', { class: 'gen-lectura-val', 'data-lectura': 'nivel' })]),
+      el('div', { class: 'gen-lectura-pie', 'data-lectura': 'pie' })
     ]));
     const sel = el('select', { class: 'gen-select', title: 'Escenario', onchange: (ev) => { seleccionar(ev.target.value); pintar(); } });
     const NOMBRES_CATEGORIA = {
@@ -945,7 +959,66 @@
     if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
 
     pestanas.forEach(([clave]) => cuerpo.appendChild(paginas[clave]));
+
+    // Esquema de conexion: salida del generador -> cable -> entrada RF del FSH4
+    const cableTxt = esc.cable
+      ? `${Number(esc.cable.longitudM)} m · ${(S().modelosCable[esc.cable.modelo] || {}).nombre || esc.cable.modelo}`
+      : 'latiguillo 50 Ω';
+    cuerpo.appendChild(el('div', { class: 'gen-esquema', 'aria-label': `Conexión: SG-8 RF OUT, ${cableTxt}, FSH4 RF IN` }, [
+      el('span', { class: 'gen-bloque' }, [el('b', { text: 'SG-8' }), el('small', { text: 'RF OUT' })]),
+      el('span', { class: 'gen-cable' }, [el('i'), el('small', { text: cableTxt })]),
+      el('span', { class: 'gen-bloque gen-bloque-fsh4' }, [el('b', { text: 'FSH4' }), el('small', { 'data-lectura': 'fsh4', text: 'RF IN 50 Ω' })])
+    ]));
+
+    // Pie del equipo: LED de RF ON y conector de salida N hacia la entrada RF del FSH4
+    cuerpo.appendChild(el('div', { class: 'gen-frontal' }, [
+      el('button', {
+        class: 'gen-tecla-rf', type: 'button', 'aria-pressed': S().salidaRf() ? 'true' : 'false',
+        title: 'Corta o da la salida de RF de todas las señales (cada señal conserva su casilla)',
+        onclick: () => { S().fijarSalidaRf(!S().salidaRf()); refrescarAnalizador(); pintar(); }
+      }, [el('i', { class: 'gen-led' }), el('span', { text: 'RF ON/OFF' })]),
+      el('span', { class: 'gen-conector' }, [el('i', { class: 'gen-conector-n' }), el('span', { text: 'RF OUT 50 Ω' })])
+    ]));
     actualizarGuia();
+    pintarLectura();
+  }
+
+  // Lectura del display: la señal activa de mas nivel; se refresca sola porque los
+  // cambios de las filas de señales no vuelven a pintar el panel
+  function pintarLectura() {
+    if (!panel) return;
+    const freq = panel.querySelector('[data-lectura="freq"]');
+    if (!freq) return;
+    const esc = S().escenario();
+    const activos = esc.emisores.filter((em) => !em.apagado && !em.pim);
+    const principal = activos.reduce((a, b) => (!a || Number(b.potenciaDbm) > Number(a.potenciaDbm) ? b : a), null);
+    const salida = S().salidaRf();
+    const nivel = panel.querySelector('[data-lectura="nivel"]');
+    const pie = panel.querySelector('[data-lectura="pie"]');
+    if (principal) {
+      const ghz = Number(principal.fcHz) / 1e9;
+      freq.textContent = ghz >= 1 ? `${ghz.toFixed(6)} GHz` : `${(ghz * 1000).toFixed(4)} MHz`;
+      nivel.textContent = `${Number(principal.potenciaDbm).toFixed(1)} dBm`;
+      // Con RF OFF el display sigue mostrando el ajuste, como un generador real
+      pie.textContent = salida
+        ? `${principal.nombre} · ${activos.length}/${esc.emisores.length} ON`
+        : `RF OFF · ${principal.nombre}`;
+    } else {
+      freq.textContent = '---.------';
+      nivel.textContent = '---.- dBm';
+      pie.textContent = `RF OFF · 0/${esc.emisores.length} ON`;
+    }
+    panel.classList.toggle('rf-on', !!principal && salida);
+    panel.classList.toggle('rf-off', !salida);
+    const tecla = panel.querySelector('.gen-tecla-rf');
+    if (tecla) tecla.setAttribute('aria-pressed', salida ? 'true' : 'false');
+    // Estado del analizador en el esquema de conexion
+    const fsh4 = panel.querySelector('[data-lectura="fsh4"]');
+    const encendido = !global.FSH4Estado || global.FSH4Estado.obtener().encendido !== false;
+    if (fsh4) {
+      fsh4.textContent = encendido ? 'RF IN 50 Ω' : 'OFF';
+      fsh4.parentNode.classList.toggle('apagado', !encendido);
+    }
   }
 
   // Sugerencia del escenario actual; en el laboratorio libre, la de la señal elegida
@@ -983,6 +1056,7 @@
 
   function vigilarGuia() {
     try {
+      if (panel && panel.classList.contains('abierto')) pintarLectura();
       if (panel && guiaAbierta && pestanaActiva === 'escenario' && panel.classList.contains('abierto')) actualizarGuia();
     } catch (err) { /* la guia nunca debe romper el simulador */ }
   }
@@ -1205,6 +1279,7 @@
     restaurarTodo: () => {
       for (let i = CATALOGO.length - 1; i >= 0; i -= 1) if (CATALOGO[i].importado) CATALOGO.splice(i, 1);
       objetivoLibre = 0;
+      S().fijarSalidaRf(true);
       registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar();
     },
     // Ficheros de escenario (JSON)
