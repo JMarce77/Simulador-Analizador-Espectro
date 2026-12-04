@@ -10,3 +10,7 @@ desktop.ini
 
 # Configuracion local de Claude Code (vista previa y ajustes de esta maquina)
 .claude/
+
+# App de escritorio (Electron): dependencias y paquetes generados
+node_modules/
+dist/
