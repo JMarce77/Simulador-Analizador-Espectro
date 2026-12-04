@@ -993,6 +993,9 @@
   function pintar() {
     if (!panel) return;
     const cuerpo = panel.querySelector('.gen-body');
+    // Al volver a pintar se conserva el scroll de la pestaña abierta (si no, salta arriba)
+    const paginaPrevia = cuerpo.querySelector('.gen-pagina.activa');
+    const scrollPrevio = paginaPrevia ? { clave: paginaPrevia.dataset.pagina, top: paginaPrevia.scrollTop } : null;
     cuerpo.innerHTML = '';
     const id = S().idEscenario();
     const entrada = entradaCatalogo(id);
@@ -1169,6 +1172,7 @@
       }, [el('i', { class: 'gen-led gen-led-bpf' }), el('span', { text: cad.bypass ? 'BPF BYPASS' : 'BPF IN' })]),
       el('span', { class: 'gen-conector' }, [el('i', { class: 'gen-conector-n' }), el('span', { text: 'RF OUT 50 Ω' })])
     ]));
+    if (scrollPrevio && scrollPrevio.clave === pestanaActiva && paginas[pestanaActiva]) paginas[pestanaActiva].scrollTop = scrollPrevio.top;
     actualizarGuia();
     pintarLectura();
   }
