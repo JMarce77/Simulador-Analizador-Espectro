@@ -529,6 +529,8 @@
     const Me = global.FSH4Menus;
     if (!E || !Mo || !Me || !sug) return 'Analizador no disponible';
     if (E.obtener().encendido === false) return 'Enciende el analizador (tecla POWER)';
+    // El itinerario de aprendizaje no cuenta un escenario configurado por el simulador
+    if (global.dispatchEvent) global.dispatchEvent(new Event('fsh4-sugerencia-aplicada'));
     const modo = sug.modo || 'SPECTRUM';
     // Se quita el kit de calibracion: el DUT o el cable del escenario vuelve al puerto
     if (S().conexionCal().estandar) S().fijarConexionCal({ estandar: '' });

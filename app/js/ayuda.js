@@ -227,6 +227,97 @@
     ]));
   }
 
+  // ---------- Itinerario de aprendizaje ----------
+  // Nivel que se está mirando; null = el del escenario activo (o el recomendado)
+  let nivelVisto = null;
+  let ultimoIdPractica = null;
+
+  function elegirEscenario(id) {
+    const gen = G();
+    if (!gen) return;
+    gen.seleccionar(id);
+    nivelVisto = null;
+    firma = '';
+    actualizar();
+  }
+  function verNivel(i) { nivelVisto = i; firma = ''; actualizar(); }
+
+  function seccionItinerario(gen, p) {
+    const I = global.FSH4Itinerario;
+    if (!I) return null;
+    const niveles = I.niveles();
+    const actual = I.nivelDe(p.info.id);
+    const recomendado = I.nivelRecomendado();
+    const i = nivelVisto !== null ? nivelVisto : (actual !== null ? actual : recomendado);
+    const n = niveles[i];
+    const nombres = {};
+    gen.catalogo().forEach((c) => { nombres[c.id] = c.nombre; });
+    const res = I.resumen();
+
+    const lista = el('ol', { class: 'ay-itin-lista' });
+    n.escenarios.forEach((id) => {
+      const hecho = I.superado(id);
+      const esActual = id === p.info.id;
+      lista.appendChild(el('li', { 'data-k': `esc-${id}`, class: `${hecho ? 'hecho' : ''}${esActual ? ' actual' : ''}`.trim() }, [
+        el('button', {
+          type: 'button', class: 'ay-itin-esc', 'data-escenario': id, title: esActual ? 'Escenario activo' : 'Practicar este escenario',
+          onclick: () => elegirEscenario(id)
+        }, [
+          el('span', { class: 'ay-check', 'aria-hidden': 'true', text: hecho ? '✓' : esActual ? '▶' : '' }),
+          el('span', { text: nombres[id] || id })
+        ])
+      ]));
+    });
+
+    const nav = (dir, texto, titulo) => {
+      const destino = i + dir;
+      const attrs = { type: 'button', class: 'ay-itin-nav', title: titulo, 'aria-label': titulo, text: texto, onclick: () => verNivel(destino) };
+      if (destino < 0 || destino >= niveles.length) attrs.disabled = 'disabled';
+      return el('button', attrs);
+    };
+    const pie = [el('span', { text: `Total: ${res.hechos} de ${res.total} escenarios · ${res.nivelesSuperados} de ${res.niveles} niveles` })];
+    if (i !== recomendado) {
+      pie.push(el('button', { type: 'button', class: 'ay-enlace', text: `Ir al nivel recomendado (${recomendado + 1})`, onclick: () => verNivel(recomendado) }));
+    }
+    if (res.hechos > 0) {
+      pie.push(el('button', {
+        type: 'button', class: 'ay-enlace', text: 'Reiniciar progreso', title: 'Borra los escenarios superados del itinerario',
+        onclick: () => { if (global.confirm('¿Borrar el progreso del itinerario de aprendizaje?')) { I.reiniciar(); firma = ''; actualizar(); } }
+      }));
+    }
+
+    return el('section', { class: `ay-tarjeta ay-itinerario${n.superado ? ' superado' : ''}`, 'data-k': 'itinerario' }, [
+      el('div', { class: 'ay-itin-cabecera' }, [
+        nav(-1, '‹', 'Nivel anterior'),
+        el('div', { class: 'ay-itin-titulo' }, [
+          el('span', { class: 'ay-itin-nivel', text: `Itinerario · nivel ${i + 1} de ${niveles.length}${i === recomendado && !n.superado ? ' · recomendado' : ''}` }),
+          el('b', { text: n.titulo })
+        ]),
+        el('span', { class: 'ay-itin-cuenta', text: n.superado ? '✓ Superado' : `${n.hechos}/${n.total}` }),
+        nav(1, '›', 'Nivel siguiente')
+      ]),
+      el('p', { text: n.objetivo }),
+      lista,
+      el('div', { class: 'ay-itin-pie' }, pie)
+    ]);
+  }
+
+  // Cómo ha quedado el escenario activo en el itinerario
+  function avisoItinerario() {
+    const I = global.FSH4Itinerario;
+    if (!I) return null;
+    const e = I.estadoActual();
+    if (e.nivel === null) return null;
+    if (e.ayudado && !e.superado) {
+      return tarjeta('ay-aviso', 'No cuenta para el itinerario',
+        'El analizador lo ha configurado «Hazlo por mí». Para superar el escenario, pulsa PRESET y repite los pasos con las teclas.', null);
+    }
+    if (e.superado) {
+      return el('p', { class: 'ay-itin-ok', text: `${e.recienSuperado ? '¡Escenario superado!' : 'Escenario ya superado.'} Cuenta para el nivel ${e.nivel + 1} del itinerario.` });
+    }
+    return null;
+  }
+
   function pintarPractica(cuerpo, ctx) {
     const gen = G();
     const p = practica();
@@ -234,7 +325,12 @@
       cuerpo.appendChild(el('p', { class: 'ay-nota', text: 'El generador de escenarios no está disponible.' }));
       return;
     }
+    // Si el escenario cambia (también desde el generador), el itinerario vuelve a su nivel
+    if (p.info.id !== ultimoIdPractica) { nivelVisto = null; ultimoIdPractica = p.info.id; }
+    const itin = seccionItinerario(gen, p);
+    if (itin) cuerpo.appendChild(itin);
     // Escenario: el mismo que el del generador (cambiarlo aquí lo cambia allí)
+    cuerpo.appendChild(el('h5', { class: 'ay-sub', text: 'Todos los escenarios' }));
     const sel = el('select', { class: 'ay-select', 'aria-label': 'Escenario de práctica' });
     const cats = {};
     gen.catalogo().forEach((c) => { (cats[c.categoria] = cats[c.categoria] || []).push(c); });
@@ -246,7 +342,7 @@
       });
       sel.appendChild(g);
     });
-    sel.addEventListener('change', () => { gen.seleccionar(sel.value); firma = ''; actualizar(); });
+    sel.addEventListener('change', () => elegirEscenario(sel.value));
     cuerpo.appendChild(sel);
     cuerpo.appendChild(tarjeta('ay-escenario', p.info.nombre, p.info.descripcion, null));
 
@@ -273,6 +369,8 @@
 
     if (p.completo) {
       cuerpo.appendChild(tarjeta('ay-ok', '¡Analizador configurado!', p.info.comoVerlo, null));
+      const aviso = avisoItinerario();
+      if (aviso) cuerpo.appendChild(aviso);
     } else if (p.siguiente) {
       const chk = el('input', { type: 'checkbox', 'data-ay': 'resaltar' });
       chk.checked = resaltar;
@@ -396,7 +494,8 @@
     const p = pestana === 'practica' ? practica() : null;
     const f = JSON.stringify([pestana, busqueda, resaltar, ctx.encendido, ctx.modo, ctx.menu, ctx.tituloMenu,
       ctx.softkeys.map((s) => s.etiqueta + (s.activa ? '*' : '')), ctx.desplegable && ctx.desplegable.titulo, ctx.campo,
-      p && p.info.id, p && p.pasos.map((x) => x.hecho)]);
+      p && p.info.id, p && p.pasos.map((x) => x.hecho), nivelVisto,
+      p && global.FSH4Itinerario ? global.FSH4Itinerario.firma() : '']);
     if (f !== firma) {
       firma = f;
       pintar(ctx);

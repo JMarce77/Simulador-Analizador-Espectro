@@ -18,6 +18,9 @@ Es una página web sin dependencias: HTML, CSS y JavaScript, sin compilar y sin 
 - **Ayuda y práctica** (panel izquierdo):
   - explica cada tecla y menú, con enlace a su página del manual;
   - guía las medidas paso a paso, resaltando la tecla que toca pulsar.
+  - **itinerario de aprendizaje**: los escenarios ordenados en 7 niveles, de lo básico a los
+    retos. Un escenario se supera al completar sus pasos con las teclas (no con «Hazlo por
+    mí»), y el progreso se guarda en el navegador.
 - **Sesión:** se guarda entre usos.
 
 Qué es fiel al equipo real y qué es una aproximación se detalla en
@@ -68,6 +71,7 @@ Módulos de `app/js/` (cada uno expone un objeto `window.FSH4...`):
 | `demodulador.js`, `audio.js` | Demodulación AM/FM y sonido. |
 | `generador.js` | Panel del generador de escenarios RF. |
 | `ayuda_textos.js`, `ayuda.js` | Textos de ayuda y panel de ayuda y práctica. |
+| `itinerario.js` | Niveles del itinerario de aprendizaje y escenarios superados. |
 | `persistencia.js` | Guardar y recuperar la sesión (localStorage). |
 
 ## Pruebas

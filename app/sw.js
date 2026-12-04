@@ -7,7 +7,7 @@
  * VERSION si se añaden o quitan ficheros de la lista. El manual PDF no se guarda (14 MB). */
 'use strict';
 
-const VERSION = 'fsh4-v1';
+const VERSION = 'fsh4-v2';
 const TIEMPO_RED_MS = 4000;
 const FICHEROS = [
   './',
@@ -28,6 +28,7 @@ const FICHEROS = [
   './js/medidas.js',
   './js/modos.js',
   './js/generador.js',
+  './js/itinerario.js',
   './js/persistencia.js',
   './js/audio.js',
   './js/demodulador.js',
