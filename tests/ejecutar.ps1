@@ -76,6 +76,16 @@ foreach ($linea in $texto -split "`n") {
 if ($Abrir) { Start-Process $url }
 
 if ($Perfil) { exit 0 }
+
+# App instalable: sw.js debe guardar cada fichero que carga la pagina (si no, falla sin conexion)
+$original = [System.IO.File]::ReadAllText((Join-Path $raiz 'carcasa_fsh4.html'), $utf8)
+$sw = [System.IO.File]::ReadAllText((Join-Path $raiz 'sw.js'), $utf8)
+$enSw = [regex]::Matches($sw, "'\./([^']*)'") | ForEach-Object { $_.Groups[1].Value }
+$faltanSw = [regex]::Matches($original, '(?:src|href)="((?:css|js|icons)/[^"]+|manifest\.webmanifest)"') |
+  ForEach-Object { $_.Groups[1].Value } | Where-Object { $enSw -notcontains $_ } | Sort-Object -Unique
+if ($faltanSw) { Write-Host ('FALLO      sw.js no guarda: ' + ($faltanSw -join ', ')) -ForegroundColor Red }
+else { Write-Host 'OK         sw.js guarda todos los ficheros de la pagina (uso sin conexion)' -ForegroundColor Green }
+
 $r = [regex]::Match($texto, 'RESUMEN total=(\d+) ok=(\d+) fallos=(\d+) pendientes=(\d+)')
-if (-not $r.Success -or [int]$r.Groups[3].Value -gt 0 -or $noCapturados) { exit 1 }
+if (-not $r.Success -or [int]$r.Groups[3].Value -gt 0 -or $noCapturados -or $faltanSw) { exit 1 }
 exit 0

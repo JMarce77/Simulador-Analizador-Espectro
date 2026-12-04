@@ -4,6 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Rohde & Schwarz FSH4 - Panel Frontal Fotorrealista 3D</title>
+  <!-- App instalable (PWA): icono, pantalla completa y uso sin conexion -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#24292f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="FSH4 Sim" />
+  <link rel="icon" type="image/png" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="css/carcasa.css" />
   <link rel="stylesheet" href="css/pantalla.css" />
   <link rel="stylesheet" href="css/generador.css" />
@@ -349,6 +357,12 @@
       if (!window.FSH4_PRUEBAS) {
         window.FSH4Menus.apagarAlCargar();
         window.FSH4Generador.apagarSalidaRf();
+      }
+      // Service worker de la app instalable: solo servida por http(s) (no con file://)
+      if (!window.FSH4_PRUEBAS && 'serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        navigator.serviceWorker.register('sw.js').catch(function (err) {
+          console.warn('FSH4: no se pudo registrar el service worker', err);
+        });
       }
     })();
   </script>
