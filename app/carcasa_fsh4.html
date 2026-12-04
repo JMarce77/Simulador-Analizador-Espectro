@@ -327,23 +327,86 @@
   <script src="js/ayuda_textos.js"></script>
   <script src="js/ayuda.js"></script>
   <script>
-    // Escala la carcasa para que quepa entera en la ventana sin scroll (nunca la agranda)
+    // Escala la carcasa para que quepa entera en la ventana sin scroll (nunca la agranda).
+    // Con el panel de Ayuda (izquierda) o el Generador (derecha) abiertos, la carcasa se reduce y
+    // se desplaza al hueco libre para que el panel no la tape (en tableta y portátil). Si con los
+    // dos abiertos no queda hueco, al abrir uno se cierra el otro; y si ni con uno cabe el equipo
+    // legible (móvil en vertical), el panel la cubre.
     (function () {
-      function ajustarCarcasa() {
+      const ESCALA_MINIMA = 0.4;
+      const SEPARACION = 10;   // aire entre el panel (y su pestaña) y la carcasa
+
+      // Ancho que ocupa un panel abierto, contando la pestaña que sobresale de su borde
+      function anchoPanel(selector) {
+        const p = document.querySelector(selector);
+        if (!p || !p.classList.contains('abierto')) return 0;
+        const pestana = p.querySelector('.ay-tab, .gen-tab');
+        const extra = pestana ? Math.max(0, pestana.offsetWidth - 4) : 0;
+        return p.offsetWidth + extra + SEPARACION;
+      }
+
+      // recienAbierto: panel que se acaba de abrir (para cerrar el otro si no caben los dos)
+      function ajustarCarcasa(recienAbierto) {
         const unidad = document.getElementById('rs-fsh4-chassis');
         if (!unidad) return;
-        unidad.style.transform = '';
         const cs = getComputedStyle(document.body);
         const margen = 12; // orejetas del protector superior y sombras
+        const padIzq = parseFloat(cs.paddingLeft);
+        const padDer = parseFloat(cs.paddingRight);
         const altoDisp = window.innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - margen;
-        const anchoDisp = window.innerWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        const escala = Math.min(1, altoDisp / unidad.offsetHeight, anchoDisp / unidad.offsetWidth);
-        if (escala < 1) unidad.style.transform = `scale(${escala})`;
+        const escalaPara = (ancho) => Math.min(1, altoDisp / unidad.offsetHeight, ancho / unidad.offsetWidth);
+
+        let escala = escalaPara(window.innerWidth - padIzq - padDer);
+        let desplaz = 0;
+        const izq = Math.max(padIzq, anchoPanel('.ay-panel'));
+        const der = Math.max(padDer, anchoPanel('.gen-panel'));
+        // Solo se mueve si el panel la taparía (en un monitor ancho cabe todo sin tocarla)
+        const medioAncho = unidad.offsetWidth * escala / 2;
+        const centro = padIzq + (window.innerWidth - padIzq - padDer) / 2;
+        const tapada = centro - medioAncho < izq || centro + medioAncho > window.innerWidth - der;
+        if (tapada) {
+          const conPaneles = escalaPara(window.innerWidth - izq - der);
+          const otro = recienAbierto && document.querySelector(
+            recienAbierto.classList.contains('ay-panel') ? '.gen-panel.abierto' : '.ay-panel.abierto');
+          if (conPaneles < ESCALA_MINIMA && otro) {
+            otro.classList.remove('abierto');   // el observador vuelve a ajustar con un solo panel
+            return;
+          }
+          if (conPaneles >= ESCALA_MINIMA) {
+            escala = conPaneles;
+            desplaz = (izq - padIzq - (der - padDer)) / 2;
+          }
+        }
+        const partes = [];
+        if (desplaz) partes.push(`translateX(${desplaz.toFixed(1)}px)`);
+        if (escala < 1) partes.push(`scale(${escala.toFixed(4)})`);
+        unidad.style.transform = partes.join(' ');
         if (window.FSH4Grafica) window.FSH4Grafica.renderizar();
       }
       ajustarCarcasa();
-      window.addEventListener('resize', ajustarCarcasa);
-      window.addEventListener('load', ajustarCarcasa);
+      window.addEventListener('resize', () => ajustarCarcasa());
+      window.addEventListener('load', () => ajustarCarcasa());
+      // Al abrir o cerrar un panel (se construyen en DOMContentLoaded; el generador cambia otras
+      // clases a menudo, así que solo cuenta el estado abierto/cerrado). Al terminar la
+      // animación se vuelve a dibujar la pantalla, ya con su tamaño final.
+      let abiertos = '';
+      function vigilarPaneles() {
+        const paneles = document.querySelectorAll('.ay-panel, .gen-panel');
+        const observador = new MutationObserver(() => {
+          const ahora = Array.from(paneles, (p) => p.classList.contains('abierto') ? 1 : 0).join('');
+          if (ahora === abiertos) return;
+          const recien = Array.from(paneles).find((p, i) => ahora[i] === '1' && abiertos[i] !== '1');
+          abiertos = ahora;
+          ajustarCarcasa(recien);
+        });
+        paneles.forEach((p) => observador.observe(p, { attributes: true, attributeFilter: ['class'] }));
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vigilarPaneles);
+      else vigilarPaneles();
+      const unidad = document.getElementById('rs-fsh4-chassis');
+      if (unidad) unidad.addEventListener('transitionend', (ev) => {
+        if (ev.target === unidad && window.FSH4Grafica) window.FSH4Grafica.renderizar();
+      });
     })();
   </script>
  <script>

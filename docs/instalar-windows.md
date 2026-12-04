@@ -15,10 +15,10 @@ npm run dist
 
 En `dist\` quedan:
 
-- `Simulador-FSH4-Setup-1.0.0.exe`: instalador (por usuario, sin permisos de administrador;
+- `Simulador-FSH4-Setup-<versión>.exe`: instalador (por usuario, sin permisos de administrador;
   crea accesos en el escritorio y en el menú Inicio, y se desinstala desde *Configuración ›
   Aplicaciones*).
-- `Simulador-FSH4-Portable-1.0.0.exe`: un solo ejecutable que no se instala (para un USB).
+- `Simulador-FSH4-Portable-<versión>.exe`: un solo ejecutable que no se instala (para un USB).
 
 `npm start` abre la app sin empaquetar (para probar cambios). Al cambiar el simulador hay que
 volver a ejecutar `npm run dist`; para distinguir las versiones, sube `version` en

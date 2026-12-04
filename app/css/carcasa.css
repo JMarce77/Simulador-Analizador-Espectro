@@ -41,6 +41,7 @@ body {
   position: relative;
   flex-shrink: 0;
   transform-origin: center center;
+  transition: transform 0.25s ease;   /* se aparta al abrir los paneles laterales */
   width: 560px;
   background: linear-gradient(145deg, #e0e4e9 0%, #cfd4dc 45%, #bcc2cc 100%);
   border-radius: 36px 36px 42px 42px;
@@ -739,4 +740,8 @@ button.hw-btn:focus-visible,
 .rotary-knob:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fsh4-unit { transition: none; }
 }
