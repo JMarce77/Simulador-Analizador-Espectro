@@ -219,3 +219,33 @@ Cómo se usan las cifras:
   - Mientras se ajusta, un rectángulo rojo marca la zona que se ampliará.
 - **Simplificaciones**: no hay doble traza en la carta. Los rótulos de la cuadrícula solo marcan la
   resistencia normalizada.
+- **Offset Length Port 1 / Port 2** (MEAS > Calibration, manual 9.2.1.3): la longitud eléctrica de un
+  cable o adaptador añadido después de calibrar. ENTER o GHz = m; (m) = mm.
+  - El FSH gira la fase medida en +2·ω·L/c en reflexión (ida y vuelta) y en +ω·(L1 + L2)/c en
+    transmisión.
+  - Solo con medidas vectoriales.
+
+### Escenarios de la carta de Smith (categoría «Carta de Smith»)
+
+- **El DUT es una carga de un puerto** (`dut.tipo = 'carga'`). Desde el puerto:
+  red L de adaptación (C en paralelo y L en serie) → línea (cable o adaptador) → carga.
+- **Modelos de carga**: patrones (50 Ω, corto, abierto), R + L + C en serie, R ∥ L ∥ C en paralelo y
+  antena resonante (RLC serie con R, f0 y Q).
+- **La línea** gira Γ con e^(−2γl): Z0, factor de velocidad y pérdida en dB/m a 1 GHz que crece con
+  √f. Es un modelo ideal, sin dispersión ni rugosidad.
+- **La pestaña DUT del generador** permite cambiar la carga, la línea y la red, y lee Z, |Γ| y la ROE
+  a la frecuencia central (o a la objetivo del reto).
+- **Escenarios**:
+  - patrones de calibración (sin calibrar, con 5.27 mm de offset como el FSH-Z28);
+  - 50 Ω + 10 nH, 50 Ω + 2 pF y 100 Ω ∥ 1 pF;
+  - antena de 2.14 GHz con latiguillo;
+  - cable de 75 Ω y 10 m con una carga de 100 Ω;
+  - entrada de TDT de 75 Ω;
+  - filtro paso banda en reflexión;
+  - reto de la red L para 25 − j20 Ω a 1 GHz (solución: unos 7.16 nH y 3.18 pF);
+  - adaptador de 3 cm (vf 0.7) para practicar Offset Length (42.9 mm).
+- **Configurar analizador** deja el NA en S11 y Smith Chart, con Z0 de 50 Ω y el puerto calibrado
+  para el span (salvo en los patrones, que enseñan el efecto de no calibrar).
+- **Calibración**: el simulador no calcula los términos de error a partir de los patrones. Calibrar
+  quita los errores sistemáticos del puerto y no el DUT, así que el adaptador puesto después de
+  calibrar sigue girando la traza hasta que se introduce su Offset Length.

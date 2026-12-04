@@ -74,6 +74,10 @@
       ]
     };
   }
+  // Carga de un puerto para la carta de Smith (FSH4Senal: dut.tipo 'carga'); extra: linea, red, fObjetivoMhz
+  function dutCarga(nombre, carga, extra) {
+    return Object.assign({ nombre, tipo: 'carga', carga: Object.assign({ modelo: 'serie', rOhm: 50, lNh: 0, cPf: 0, f0Mhz: 1000, q: 5 }, carga), linea: null, red: null }, extra || {});
+  }
   function dutFiltro() {
     return { nombre: 'Filtro TX 2.1 GHz', fcHz: 2.14e9, anchoHz: 60e6, orden: 5, perdidaDb: 0.8, rlBandaDb: 20 };
   }
@@ -355,6 +359,97 @@
         cable: cableBueno('LCF12-50J', 35),
         dut: dutFiltro()
       })
+    },
+    // ---------- Carta de Smith (analizador de redes, manual 9.5.1.1) ----------
+    {
+      id: 'smith-patrones', categoria: 'Carta de Smith', nombre: 'Patrones de calibración: corto, abierto y carga',
+      descripcion: 'En el puerto 1 hay un patrón de calibración (corto, abierto o carga de 50 Ω) como los del kit R&S FSH-Z28, con 5.27 mm de longitud eléctrica. Sin calibrar, los errores de seguimiento y de directividad del puerto mueven los puntos y la traza se sale del círculo; calibrado, el corto queda en el extremo izquierdo, el abierto en el derecho y la carga en el centro.',
+      comoVerlo: 'Network Analyzer en S11 (Reflection Port 1) con formato Smith Chart. Mira primero el patrón sin calibrar (Uncal) y después MEAS › Calibration › Full 1-Port Port 1. Cambia de patrón en la pestaña DUT del generador y lee cada punto con MARKER › Marker Mode › Real + Imag (Γ = -1, +1 y 0).',
+      sugerencia: { modo: 'NA', freqGhz: 1.8, spanMhz: 3400, na: { calibrar: false } },
+      crear: () => ({
+        emisores: [],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutCarga('Patrón de calibración', { modelo: 'corto' }, { linea: { longitudM: 0.00527, z0Ohm: 50, vf: 1, perdidaDbM: 0 } })
+      })
+    },
+    {
+      id: 'smith-rl-serie', categoria: 'Carta de Smith', nombre: 'Carga inductiva: 50 Ω + 10 nH en serie',
+      descripcion: 'Una resistencia de 50 Ω con una bobina de 10 nH en serie (por ejemplo, una carga con un hilo largo). La parte real es siempre 50 Ω: la traza recorre el círculo de r = 1 por la mitad superior de la carta (reactancia inductiva) y sube al aumentar la frecuencia, porque X = 2πfL.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. Con el marcador en R + jX (MARKER › Marker Mode) la reactancia se convierte en inductancia: a cualquier frecuencia leerás unos 10 nH. Mueve el marcador para comprobarlo.',
+      sugerencia: { modo: 'NA', freqGhz: 1.75, spanMhz: 2500 },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutCarga('Carga 50 Ω + 10 nH', { modelo: 'serie', rOhm: 50, lNh: 10, cPf: 0 }) })
+    },
+    {
+      id: 'smith-rc-serie', categoria: 'Carta de Smith', nombre: 'Carga capacitiva: 50 Ω + 2 pF en serie',
+      descripcion: 'Una resistencia de 50 Ω con un condensador de 2 pF en serie (un acoplamiento de continua). La traza recorre el círculo de r = 1 por la mitad inferior (reactancia capacitiva) y se acerca al centro al subir la frecuencia, porque X = -1/(2πfC).',
+      comoVerlo: 'S11 en Smith Chart, calibrado, con el marcador en R + jX: la reactancia se convierte en capacidad y leerás unos 2 pF en todo el barrido.',
+      sugerencia: { modo: 'NA', freqGhz: 1.75, spanMhz: 2500 },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutCarga('Carga 50 Ω + 2 pF', { modelo: 'serie', rOhm: 50, lNh: 0, cPf: 2 }) })
+    },
+    {
+      id: 'smith-rc-paralelo', categoria: 'Carta de Smith', nombre: 'Carga en paralelo: 100 Ω ∥ 1 pF (admitancia)',
+      descripcion: 'Una resistencia de 100 Ω con un condensador de 1 pF en paralelo (una entrada de alta impedancia). En impedancia (R + jX) los dos valores cambian con la frecuencia; en admitancia (G + jB) la conductancia es fija (10 mS) y la susceptancia da una capacidad constante de 1 pF. La traza sigue el círculo de conductancia constante g = 0.5.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. Compara MARKER › Marker Mode › R + jX con G + jB y con (G + jB)/Z0: con elementos en paralelo se lee mejor la admitancia.',
+      sugerencia: { modo: 'NA', freqGhz: 1.75, spanMhz: 2500 },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutCarga('Carga 100 Ω ∥ 1 pF', { modelo: 'paralelo', rOhm: 100, lNh: 0, cPf: 1 }) })
+    },
+    {
+      id: 'smith-antena', categoria: 'Carta de Smith', nombre: 'Antena de 2.14 GHz: resonancia y adaptación',
+      descripcion: 'Una antena de 2.14 GHz con 15 cm de latiguillo. Cerca de la resonancia la traza hace un bucle que pasa junto al centro de la carta (42 Ω, ROE de 1.2); lejos de ella se va hacia el borde. El latiguillo hace girar todo el bucle.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. MKR › Set to Minimum busca la mejor adaptación; con Marker Mode en dB Mag + Phase lees la pérdida de retorno. Con TRACE › Zoom (4x u 8x) amplías el centro. Compara con los formatos VSWR y Magnitude.',
+      sugerencia: { modo: 'NA', freqGhz: 2.14, spanMhz: 600 },
+      crear: () => ({
+        emisores: [],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutCarga('Antena 2.14 GHz', { modelo: 'resonante', rOhm: 42, f0Mhz: 2140, q: 6 }, { linea: { longitudM: 0.15, z0Ohm: 50, vf: 0.83, perdidaDbM: 0.4 } })
+      })
+    },
+    {
+      id: 'smith-cable-75', categoria: 'Carta de Smith', nombre: 'Cable de 75 Ω con una carga desadaptada',
+      descripcion: 'Un cable coaxial de 75 Ω y 10 m (de TV) termina en una carga de 100 Ω. Medido en el sistema de 50 Ω del FSH, la traza da vueltas en espiral alrededor del punto de 75 Ω (no del centro): cada vuelta es media longitud de onda de cable, y la espiral se cierra al subir la frecuencia porque el cable pierde más.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. Pon MARKER › Marker Mode › Ref Impedance en 75 Ω: la espiral queda centrada en la carta. Con el formato Electrical Length se mide la longitud eléctrica del cable.',
+      sugerencia: { modo: 'NA', freqGhz: 0.5, spanMhz: 800 },
+      crear: () => ({
+        emisores: [],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutCarga('Cable 75 Ω + carga 100 Ω', { modelo: 'serie', rOhm: 100, lNh: 0, cPf: 0 }, { linea: { longitudM: 10, z0Ohm: 75, vf: 0.82, perdidaDbM: 0.2 } })
+      })
+    },
+    {
+      id: 'smith-tdt-75', categoria: 'Carta de Smith', nombre: 'Entrada de un amplificador de TDT (sistema de 75 Ω)',
+      descripcion: 'La entrada de un amplificador de antena colectiva de TDT, diseñada para 75 Ω, en la banda de 470 a 790 MHz. Medida con la referencia de 50 Ω parece desadaptada (ROE de 1.5); con la referencia en 75 Ω queda cerca del centro, que es como trabaja en la instalación.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. Mide con Ref Impedance en 50 Ω y después en 75 Ω (MARKER › Marker Mode › Ref Impedance). Con dB Mag + Phase compara la pérdida de retorno en los dos casos.',
+      sugerencia: { modo: 'NA', freqGhz: 0.63, spanMhz: 320 },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutCarga('Entrada TDT 75 Ω', { modelo: 'serie', rOhm: 75, lNh: 3, cPf: 0 }, { linea: { longitudM: 0.04, z0Ohm: 75, vf: 0.66, perdidaDbM: 0 } }) })
+    },
+    {
+      id: 'smith-filtro', categoria: 'Carta de Smith', nombre: 'Filtro paso banda: reflexión dentro y fuera de banda',
+      descripcion: 'El filtro de transmisión de 2.14 GHz (60 MHz de ancho, 5 polos) visto en reflexión. Dentro de la banda de paso la traza pasa cerca del centro (adaptado, unos 20 dB de pérdida de retorno); fuera de ella se va al borde de la carta: el filtro refleja todo lo que no deja pasar.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. Pon marcadores delta (MARKER › New Marker › Marker Type) en los bordes de la zona adaptada para leer su ancho. También puedes usar el BPF-1 de la pestaña Antena / BPF como DUT y sintonizarlo.',
+      sugerencia: { modo: 'NA', freqGhz: 2.14, spanMhz: 200 },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutFiltro() })
+    },
+    {
+      id: 'smith-red-l', categoria: 'Carta de Smith', nombre: 'Reto: adapta una carga de 25 - j20 Ω con una red L',
+      descripcion: 'Una carga de 25 - j20 Ω a 1 GHz (25 Ω con 7.96 pF en serie) con una red L de adaptación: una bobina en serie hacia la carga y un condensador en paralelo en el puerto. Empiezan en 0 (sin red). La bobina mueve el punto por un círculo de resistencia constante y el condensador por uno de conductancia constante. Ajústalos en la pestaña DUT hasta llevar el punto de 1 GHz al centro de la carta.',
+      comoVerlo: 'S11 en Smith Chart, calibrado, con el marcador a 1 GHz (MARKER › teclea 1 GHz). Sube primero la bobina hasta cortar el círculo g = 1 (unos 7 nH) y después el condensador (unos 3 pF). Lo tienes cuando la ROE en 1 GHz baja de 1.1.',
+      sugerencia: { modo: 'NA', freqGhz: 1, spanMhz: 600 },
+      crear: () => ({
+        emisores: [],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutCarga('Carga 25 - j20 Ω con red L', { modelo: 'serie', rOhm: 25, lNh: 0, cPf: 7.958 }, { red: { lsNh: 0, cpPf: 0 }, fObjetivoMhz: 1000 })
+      })
+    },
+    {
+      id: 'smith-adaptador', categoria: 'Carta de Smith', nombre: 'Adaptador de 3 cm después de calibrar (Offset Length)',
+      descripcion: 'Se calibró en el puerto y después se puso un adaptador N-SMA de 3 cm (dieléctrico de PTFE, factor de velocidad 0.7) delante de una carga de 100 Ω. El adaptador hace girar la traza en sentido horario, tanto más cuanto mayor es la frecuencia: una carga resistiva aparece como un arco en vez de un punto.',
+      comoVerlo: 'S11 en Smith Chart, calibrado. La longitud eléctrica del adaptador es 3 cm / 0.7 = 42.9 mm. Introdúcela en MEAS › Calibration › Offset Length Port 1 (teclea 42.9 y la tecla (m) para mm): el arco se recoge en un punto en 100 Ω (r = 2).',
+      sugerencia: { modo: 'NA', freqGhz: 1.8, spanMhz: 3400 },
+      crear: () => ({
+        emisores: [],
+        cable: cableBueno('LCF12-50J', 35),
+        dut: dutCarga('Adaptador 3 cm + carga 100 Ω', { modelo: 'serie', rOhm: 100, lNh: 0, cPf: 0 }, { linea: { longitudM: 0.03, z0Ohm: 50, vf: 0.7, perdidaDbM: 0 } })
+      })
     }
   ];
 
@@ -406,6 +501,7 @@
     const modo = sug.modo || 'SPECTRUM';
     if (modo === 'DIGMOD') Mo.activar('DIGMOD', { estandar: sug.estandar || '3GPP WCDMA BTS', resultado: 'Result Summary' });
     else if (modo === 'DTF') Mo.activar('DTF', Object.assign({ submodo: 'DTF', formato: 'Magnitude' }, sug.dtf || {}));
+    else if (modo === 'NA') Mo.activar('NA', Object.assign({ medida: 'Vector', resultado: 'S11', formato: 'Smith Chart' }, configNa(sug)));
     else Mo.activar(modo);
     const cambios = { frecuenciaCentroGhz: sug.freqGhz, spanMhz: sug.spanMhz, vistaFrecuencia: 'center', freqOffsetMhz: 0, estadoBarridoTexto: '' };
     if (sug.rbw) Object.assign(cambios, { rbw: sug.rbw, rbwAuto: false });
@@ -416,6 +512,13 @@
     if (modo === 'SPECTRUM') Object.assign(cambios, { modoOperacion: 'Spectrum', estandarActivo: '', modoTraza: 'Clear/Write', mostrarLimitesCanal: false, spanCero: false });
     if (modo === 'IA') Object.assign(cambios, { traceMath: 'Off' });
     E.actualizar(cambios);
+    // Calibracion del puerto 1 con el span ya puesto (salvo en el escenario de los patrones)
+    if (modo === 'NA') {
+      const na = Mo.ajustes().NA.cfg;
+      const r = global.FSH4Util.rangoFisicoHz(E.obtener());
+      if (!sug.na || sug.na.calibrar !== false) Object.assign(na, { calibrado: true, calMetodo: 'Full 1-Port Port 1', calInicioHz: r.inicio, calFinHz: r.fin });
+      else Object.assign(na, { calibrado: false, calMetodo: '' });
+    }
     if (modo === 'SPECTRUM' && sug.medida && global.FSH4Medidas) {
       // Medida de MEAS > Meas Mode; despues se vuelven a aplicar el centro y el Ref Level
       global.FSH4Medidas.activar(sug.medida);
@@ -436,6 +539,13 @@
   const TIPOS_EMISOR = ['cw', 'banda', 'ruido'];
   const copia = (o) => JSON.parse(JSON.stringify(o));
   const definicion = (esc) => ({ emisores: esc.emisores, cable: esc.cable || null, dut: esc.dut || null });
+
+  // Ajustes del analizador de redes que pide un escenario: los de la carta de Smith por defecto
+  function configNa(sug) {
+    const na = Object.assign({}, sug.na || {});
+    delete na.calibrar;
+    return Object.assign({ zRefOhm: 50, zoomOn: false, offsetP1M: 0, offsetP2M: 0 }, na);
+  }
 
   // Escenario actual (con los cambios hechos en el panel) listo para guardar en un fichero
   function exportarEscenario() {
@@ -486,6 +596,15 @@
         const r = esc.cable.reflexiones[i];
         if (!r || !enRango(r.distM, 0, 1500) || !(esNumero(r.rlDb) && r.rlDb > 0 && r.rlDb < 80)) return `reflexión ${i + 1} del cable no válida (distM 0-1500 m, rlDb 0-80 dB)`;
       }
+    }
+    const dut = esc.dut;
+    if (dut && dut.tipo === 'carga') {
+      const c = dut.carga;
+      if (!c || !S().MODELOS_CARGA[c.modelo]) return `modelo de carga desconocido: ${c && c.modelo}`;
+      const malos = ['rOhm', 'lNh', 'cPf', 'f0Mhz', 'q'].filter((k) => c[k] !== undefined && !enRango(c[k], 0, 1e7));
+      if (malos.length) return `valores de la carga no válidos: ${malos.join(', ')}`;
+      if (dut.linea && !(enRango(dut.linea.longitudM, 0, 1000) && enRango(dut.linea.z0Ohm, 1, 1000) && enRango(dut.linea.vf, 0.1, 1))) return 'línea del DUT no válida (longitudM 0-1000 m, z0Ohm 1-1000 Ω, vf 0.1-1)';
+      if (dut.red && !(enRango(dut.red.lsNh, 0, 1e5) && enRango(dut.red.cpPf, 0, 1e5))) return 'red de adaptación del DUT no válida';
     }
     const sug = d.sugerencia;
     if (sug && !(NOMBRE_MODO[sug.modo] && esNumero(sug.freqGhz) && sug.freqGhz > 0 && esNumero(sug.spanMhz) && sug.spanMhz > 0)) return 'sugerencia de configuración no válida';
@@ -681,6 +800,13 @@
         });
       }
     }
+    // Analizador de redes: reflexion vectorial en la carta de Smith (manual 9.5.1.1)
+    const na = () => global.FSH4Modos.ajustes().NA.cfg;
+    if (sug.modo === 'NA') {
+      pasos.push({ que: 'Medida vectorial', como: 'MEAS › Meas Mode › Vector', hecho: (e) => enModo(e) && na().medida === 'Vector' });
+      pasos.push({ que: 'Reflexión en el puerto 1 (S11)', como: 'MEAS › Result Display › Reflection Port 1', hecho: (e) => enModo(e) && na().resultado === 'S11' });
+      pasos.push({ que: 'Formato carta de Smith', como: 'MEAS › Format › Smith Chart', hecho: (e) => enModo(e) && na().formato === 'Smith Chart' });
+    }
     // Una medida de MEAS > Meas Mode ajusta ella misma span, RBW, detector... (manual 5.1)
     if (sug.medida) {
       pasos.push({
@@ -732,6 +858,13 @@
         que: 'Preamplificador encendido',
         como: 'AMPT › RF Att / Amp / Imp › Preamp On',
         hecho: (e) => enModo(e) && !!e.preamp
+      });
+    }
+    if (sug.modo === 'NA' && !(sug.na && sug.na.calibrar === false)) {
+      pasos.push({
+        que: 'Calibración del puerto 1 (con el span ya puesto)',
+        como: 'MEAS › Calibration › Full 1-Port Port 1',
+        hecho: (e) => enModo(e) && !!na().calibrado
       });
     }
     if (sug.modo === 'DTF' && sug.dtf && sug.dtf.calibrado) {
@@ -851,6 +984,8 @@
     const entrada = entradaCatalogo(id);
     const esc = S().escenario();
     if (pestanaActiva === 'cable' && !esc.cable) pestanaActiva = 'escenario';
+    const hayCarga = !!(esc.dut && esc.dut.tipo === 'carga');
+    if (pestanaActiva === 'dut' && !hayCarga) pestanaActiva = 'escenario';
 
     // Placa frontal del equipo (siempre visible): modelo, margen de frecuencias y cierre
     cuerpo.appendChild(el('div', { class: 'gen-titulo' }, [
@@ -874,6 +1009,7 @@
       'Interferencia externa': 'Interferencias externas',
       'Problema del emplazamiento': 'Problemas del emplazamiento',
       'Medidas guiadas': 'Medidas guiadas',
+      'Carta de Smith': 'Carta de Smith (analizador de redes)',
       'Importado': 'Importados de fichero'
     };
     Object.keys(NOMBRES_CATEGORIA).forEach((cat) => {
@@ -912,6 +1048,7 @@
       ['escenario', 'Escenario'],
       ['senales', `Señales (${esc.emisores.length})`],
       esc.cable ? ['cable', 'Cable'] : null,
+      hayCarga ? ['dut', 'DUT'] : null,
       ['recepcion', 'Antena / BPF']
     ].filter(Boolean);
     const barra = el('div', { class: 'gen-pestanas', role: 'tablist' });
@@ -982,6 +1119,7 @@
 
     // Cable y antena
     if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
+    if (hayCarga) paginas.dut.appendChild(seccionDut(esc.dut));
     paginas.recepcion.appendChild(seccionRecepcion());
 
     pestanas.forEach(([clave]) => cuerpo.appendChild(paginas[clave]));
@@ -1460,6 +1598,79 @@
     });
     refrescarAnalizador();
     return `Transferido ${NOMBRE_TRANSDUCTOR_YAGI} (${g} dBi). En el FSH4: AMPT > Transducer > Select Primary Transducer.`;
+  }
+
+  // DUT de un puerto para el analizador de redes (carta de Smith): carga, linea y red L
+  function seccionDut(d) {
+    const caja = el('div', { class: 'gen-dut' });
+    const c = d.carga;
+    const aplicar = () => { cambio(); pintar(); };
+    const num = (obj, campo, paso, min, max, attrs) => {
+      const inp = el('input', Object.assign({ type: 'number', step: String(paso), min: String(min), max: String(max), class: 'gen-num', 'data-dut': campo }, attrs || {}));
+      inp.value = Number(obj[campo]) || 0;
+      inp.addEventListener('change', () => {
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v) && v >= min && v <= max) { obj[campo] = v; aplicar(); } else pintar();
+      });
+      return inp;
+    };
+    caja.appendChild(el('h4', { text: `DUT en el puerto 1: ${d.nombre}` }));
+    const modelo = el('select', { class: 'gen-select', 'data-dut': 'modelo' });
+    Object.keys(S().MODELOS_CARGA).forEach((k) => {
+      const o = el('option', { value: k, text: S().MODELOS_CARGA[k] });
+      if (k === c.modelo) o.selected = true;
+      modelo.appendChild(o);
+    });
+    modelo.addEventListener('change', () => { c.modelo = modelo.value; aplicar(); });
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Carga', modelo]));
+    if (['serie', 'paralelo', 'resonante'].indexOf(c.modelo) >= 0) {
+      caja.appendChild(el('label', { class: 'gen-campo' }, ['R (Ω)', num(c, 'rOhm', 1, 0, 100000)]));
+    }
+    if (c.modelo === 'serie' || c.modelo === 'paralelo') {
+      caja.appendChild(el('label', { class: 'gen-campo' }, ['L (nH, 0 = sin bobina)', num(c, 'lNh', 0.1, 0, 100000)]));
+      caja.appendChild(el('label', { class: 'gen-campo' }, ['C (pF, 0 = sin condensador)', num(c, 'cPf', 0.1, 0, 100000)]));
+    }
+    if (c.modelo === 'resonante') {
+      caja.appendChild(el('label', { class: 'gen-campo' }, ['Resonancia f0 (MHz)', num(c, 'f0Mhz', 1, 1, 8000)]));
+      caja.appendChild(el('label', { class: 'gen-campo' }, ['Factor de calidad Q', num(c, 'q', 0.5, 0.5, 200)]));
+    }
+    // Linea delante de la carga (cable, latiguillo o adaptador)
+    const lin = el('input', { type: 'checkbox', 'data-dut': 'conLinea' });
+    lin.checked = !!d.linea;
+    lin.addEventListener('change', () => { d.linea = lin.checked ? { longitudM: 0.1, z0Ohm: 50, vf: 0.7, perdidaDbM: 0 } : null; aplicar(); });
+    caja.appendChild(el('label', { class: 'gen-check' }, [lin, 'Línea delante de la carga (cable o adaptador)']));
+    if (d.linea) {
+      caja.appendChild(el('div', { class: 'gen-fila2' }, [
+        el('label', { class: 'gen-campo' }, ['Longitud (m)', num(d.linea, 'longitudM', 0.001, 0, 1000)]),
+        el('label', { class: 'gen-campo' }, ['Z0 (Ω)', num(d.linea, 'z0Ohm', 1, 1, 1000)])
+      ]));
+      caja.appendChild(el('div', { class: 'gen-fila2' }, [
+        el('label', { class: 'gen-campo' }, ['Factor de velocidad', num(d.linea, 'vf', 0.01, 0.1, 1)]),
+        el('label', { class: 'gen-campo' }, ['Pérdida (dB/m a 1 GHz)', num(d.linea, 'perdidaDbM', 0.01, 0, 10)])
+      ]));
+    }
+    // Red L de adaptacion (en el puerto): bobina en serie hacia la carga y condensador en paralelo
+    if (d.red) {
+      caja.appendChild(el('h4', { text: 'Red L de adaptación' }));
+      caja.appendChild(el('div', { class: 'gen-fila2' }, [
+        el('label', { class: 'gen-campo' }, ['L serie (nH)', num(d.red, 'lsNh', 0.1, 0, 100000)]),
+        el('label', { class: 'gen-campo' }, ['C paralelo (pF)', num(d.red, 'cpPf', 0.1, 0, 100000)])
+      ]));
+    }
+    // Lectura: impedancia que ve el puerto a la frecuencia de interes
+    const f = (Number(d.fObjetivoMhz) || 0) * 1e6 || ((global.FSH4Estado && Number(global.FSH4Estado.obtener().frecuenciaCentroGhz)) || 1) * 1e9;
+    const z = S().zEntradaDut(d, f);
+    const g = S().gammaDut(d, f);
+    const m = Math.hypot(g.re, g.im);
+    const roe = m < 1 ? (1 + m) / (1 - m) : Infinity;
+    const zTxt = z.re >= 1e11 ? '∞ (abierto)' : `${z.re.toFixed(1)} ${z.im < 0 ? '-' : '+'} j${Math.abs(z.im).toFixed(1)} Ω`;
+    caja.appendChild(el('p', { class: 'gen-meta', 'data-dut': 'lectura' }, [
+      `A ${(f / 1e6).toFixed(1)} MHz el puerto ve Z = ${zTxt} · |Γ| = ${m.toFixed(3)} · ROE ${Number.isFinite(roe) ? roe.toFixed(2) : '∞'}`
+    ]));
+    if (d.red) {
+      caja.appendChild(el('p', { class: d.red && roe < 1.1 ? 'gen-msg ok' : 'gen-meta', 'data-dut': 'reto', text: roe < 1.1 ? '¡Adaptada! La ROE a la frecuencia objetivo es menor de 1.1.' : 'Objetivo: ROE menor de 1.1 a la frecuencia objetivo.' }));
+    }
+    return caja;
   }
 
   // Cadena de recepcion: antena Yagi y filtro paso banda BPF-1 sintonizable

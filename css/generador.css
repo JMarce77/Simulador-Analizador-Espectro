@@ -1080,3 +1080,20 @@
 .gen-senal .gen-num.gen-az {
   width: 50px;
 }
+
+/* ---------- DUT de un puerto (carta de Smith) ---------- */
+.gen-dut h4 {
+  margin: 4px 0 6px;
+}
+
+.gen-dut .gen-campo {
+  margin: 0 0 6px;
+}
+
+.gen-dut .gen-meta {
+  margin-left: 0;
+}
+
+.gen-dut .gen-msg.ok {
+  font-weight: 600;
+}

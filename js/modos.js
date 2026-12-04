@@ -85,7 +85,7 @@
 
   const DEF_CFG = {
     SPECTRUM: {},
-    NA: { medida: 'Vector', resultado: 'S21', formato: 'Magnitude', calibrado: false, calMetodo: '', calInicioHz: 0, calFinHz: 0, textosS: false, tgAttDb: 0, tgPotencia: 'High', medBw: '10 kHz', trazaSel: 1, vswrTop: 6, rhoTop: 1, gdTop: 100, elTop: 50, smithMkr: 'R + jX', zRefOhm: 50, zoomFactor: '2x', zoomX: 0, zoomY: 0, zoomOn: false },
+    NA: { medida: 'Vector', resultado: 'S21', formato: 'Magnitude', calibrado: false, calMetodo: '', calInicioHz: 0, calFinHz: 0, textosS: false, tgAttDb: 0, tgPotencia: 'High', medBw: '10 kHz', trazaSel: 1, vswrTop: 6, rhoTop: 1, gdTop: 100, elTop: 50, smithMkr: 'R + jX', zRefOhm: 50, offsetP1M: 0, offsetP2M: 0, zoomFactor: '2x', zoomX: 0, zoomY: 0, zoomOn: false },
     DTF: { submodo: 'DTF', formato: 'Magnitude', cable: 'LCF12-50J', longitudM: 40, calibrado: false, calGuardada: false, umbralDb: -30, usrFreqMhz: 1000, usrVel: 0.85, usrPerd: 10, vswrTop: 2, rhoTop: 0.5, tgAttDb: 0, tgPotencia: 'High' },
     PM: { unidad: 'dBm', refDbm: 0, offsetDb: 0, tiempoMs: 100, cero: false, rfAtt: 'Auto', freqModo: 'Frequency' },
     RX: { submodo: 'Fixed', rbw: '120 kHz', detector: 'Peak', tiempoMs: 100, inicioMhz: 2080, finMhz: 2120, pasoMhz: 1, isotropica: false },
@@ -361,7 +361,20 @@
     // Ruido del receptor: depende de la potencia del generador y del ancho de banda de medida
     const suelo = (refl ? -75 : -100) + cfg.tgAttDb + (cfg.tgPotencia === 'Low' ? 10 : 0) + 10 * log10(Math.max(10, medBwHz) / 10e3);
     const sigma = Math.pow(10, suelo / 20) / Math.SQRT2;
-    return { re: s.re + sigma * gauss(rnd), im: s.im + sigma * gauss(rnd) };
+    return conOffsetLongitud({ re: s.re + sigma * gauss(rnd), im: s.im + sigma * gauss(rnd) }, fHz, cfg);
+  }
+
+  // Offset Length Port 1/2 (manual 9.2.1.3): el FSH descuenta la longitud electrica de un cable o
+  // adaptador añadido tras la calibracion. En reflexion la onda lo recorre dos veces (ida y vuelta);
+  // en transmision, una vez el de cada puerto. Solo con medidas vectoriales (afecta a la fase).
+  function conOffsetLongitud(s, fHz, cfg) {
+    if (cfg.medida === 'Scalar') return s;
+    const l1 = Number(cfg.offsetP1M) || 0;
+    const l2 = Number(cfg.offsetP2M) || 0;
+    const camino = cfg.resultado === 'S11' ? 2 * l1 : cfg.resultado === 'S22' ? 2 * l2 : l1 + l2;
+    if (!camino) return s;
+    const ph = (2 * Math.PI * fHz * camino) / S().C_LUZ;
+    return { re: s.re * Math.cos(ph) - s.im * Math.sin(ph), im: s.re * Math.sin(ph) + s.im * Math.cos(ph) };
   }
 
   function trazaNa(estado, n, sem) {
@@ -413,6 +426,14 @@
     const z = Number(cfg.zRefOhm);
     return z > 0 ? z : 50;
   }
+  function aMetros(v, unidad) {
+    const u = String(unidad || '').toUpperCase();
+    return u.includes('MHZ') ? v / 1e3 : u.includes('KHZ') ? v / 1e6 : v;
+  }
+  function fmtLongitud(m) {
+    const v = Number(m) || 0;
+    return v !== 0 && Math.abs(v) < 1 ? `${(v * 1000).toFixed(2)} mm` : `${v.toFixed(3)} m`;
+  }
   function formatoMkrSmith(cfg) {
     return FORMATOS_MKR_SMITH.indexOf(cfg.smithMkr) >= 0 ? cfg.smithMkr : 'R + jX';
   }
@@ -461,8 +482,9 @@
       case 'G + jB': {
         // Parte imaginaria convertida en capacidad (B > 0) o inductancia (B < 0)
         const y = inverso(impedanciaDeGamma(c));
-        const lc = y.im >= 0 ? conPrefijo(y.im / w, 'F') : conPrefijo(1 / (w * -y.im), 'H');
-        return `${complejoTxt(y.re, y.im, (v) => conPrefijo(v, 'S'))}  ${lc}`;
+        const lc = Math.abs(y.im) < 1e-3 * Math.max(Math.abs(y.re), 1e-4) ? ''
+          : y.im >= 0 ? `  ${conPrefijo(y.im / w, 'F')}` : `  ${conPrefijo(1 / (w * -y.im), 'H')}`;
+        return `${complejoTxt(y.re, y.im, (v) => conPrefijo(v, 'S'))}${lc}`;
       }
       case '(R + jX)/Z0': {
         const z = impedanciaDeGamma(c);
@@ -475,8 +497,10 @@
       default: {
         // R + jX: la reactancia se convierte en inductancia (X > 0) o capacidad (X < 0)
         const z = impedanciaDeGamma(c);
-        const lc = z.im >= 0 ? conPrefijo(z.im / w, 'H') : conPrefijo(1 / (w * -z.im), 'F');
-        return `${complejoTxt(z.re, z.im, (v) => conPrefijo(v, 'Ω'))}  ${lc}`;
+        // Con una reactancia despreciable (punto sobre el eje real) no se da L ni C
+        const lc = Math.abs(z.im) < 1e-3 * Math.max(Math.abs(z.re), 1) ? ''
+          : z.im >= 0 ? `  ${conPrefijo(z.im / w, 'H')}` : `  ${conPrefijo(1 / (w * -z.im), 'F')}`;
+        return `${complejoTxt(z.re, z.im, (v) => conPrefijo(v, 'Ω'))}${lc}`;
       }
     }
   }
@@ -1481,7 +1505,8 @@
       else if (idx === 1) {
         const lista = cfg.medida === 'Scalar'
           ? ['Normalize Transmission', 'Normalize Reflection', 'Normalize Refl + Trans']
-          : ['Full 2-Port', 'Full 1-Port Port 1', 'Normalize Transmission', 'Normalize Reflection'];
+          : ['Full 2-Port', 'Full 1-Port Port 1', 'Normalize Transmission', 'Normalize Reflection',
+            `Offset Length Port 1: ${fmtLongitud(cfg.offsetP1M)}`, `Offset Length Port 2: ${fmtLongitud(cfg.offsetP2M)}`];
         api.abrirSub('NA_CAL', 'Calibration', lista.concat(['Delete Calibration']), '');
       } else if (idx === 2) api.abrirSub('NA_RES', 'Result Display', resultadosNa(cfg), '');
       else if (idx === 3) api.abrirSub('NA_FMT', 'Format', opcionesMarcadas(formatosNa(cfg), cfg.formato), '');
@@ -1657,6 +1682,10 @@
     },
     NA_CAL: (op, sub, estado, api) => {
       const cfg = cfgDe(estado, 'NA');
+      if (/^Offset Length Port/.test(op)) {
+        api.abrirCampo(/Port 2/.test(op) ? 'naOff2' : 'naOff1');
+        return;
+      }
       if (op === 'Delete Calibration') {
         cfg.calibrado = false;
         cfg.calMetodo = '';
@@ -1809,6 +1838,9 @@
       conv: (v, unidad) => { const u = String(unidad || '').toUpperCase(); return u.includes('MHZ') ? v / 1e3 : u.includes('KHZ') ? v / 1e6 : v; },
       fmt: (v) => `${v} Ω`
     }),
+    // Longitud electrica de un accesorio (manual 9.2.1.3): ENTER o GHz = m, (m) = mm
+    naOff1: cfgParam('NA', 'offsetP1M', { etiqueta: 'Offset Length Port 1:', min: 0, max: 100, paso: 0.001, pasoCursor: 0.01, dec: 6, conv: aMetros, fmt: fmtLongitud }),
+    naOff2: cfgParam('NA', 'offsetP2M', { etiqueta: 'Offset Length Port 2:', min: 0, max: 100, paso: 0.001, pasoCursor: 0.01, dec: 6, conv: aMetros, fmt: fmtLongitud }),
     naZoomX: cfgParam('NA', 'zoomX', { etiqueta: 'Move X:', min: -50, max: 50, paso: 1, pasoCursor: 10, dec: 0, fmt: (v) => `${v} %` }),
     naZoomY: cfgParam('NA', 'zoomY', { etiqueta: 'Move Y:', min: -50, max: 50, paso: 1, pasoCursor: 10, dec: 0, fmt: (v) => `${v} %` }),
     dtfLongitud: cfgParam('DTF', 'longitudM', { etiqueta: 'Cable Length:', min: 3, max: 1500, paso: 1, pasoCursor: 10, dec: 1, fmt: (v) => `${v} m` }),

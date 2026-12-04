@@ -1126,8 +1126,100 @@
     return Math.min(1, Math.max(gBanda, 1 - t) + gBanda * 0.3 * Math.sin(fHz / 7e6) ** 2);
   }
 
+  // ---------- Analizador de redes: cargas de un puerto (escenarios de la carta de Smith) ----------
+  // dut.tipo === 'carga': puerto -> red L de adaptacion (opcional) -> linea (cable o adaptador,
+  // opcional) -> carga. La red L lleva un condensador en paralelo en el puerto y una bobina en serie
+  // hacia la carga. La linea gira Γ en sentido horario: Γ_in = Γ_L·e^(-2γl), con perdidas que
+  // crecen con la raiz de f. Es un dispositivo de un puerto: S21 = 0.
+  const MODELOS_CARGA = {
+    carga50: 'Carga 50 Ω (patrón)',
+    corto: 'Cortocircuito (patrón)',
+    abierto: 'Circuito abierto (patrón)',
+    serie: 'R + L + C en serie',
+    paralelo: 'R ∥ L ∥ C en paralelo',
+    resonante: 'Antena resonante (R, f0, Q)'
+  };
+  const Z_ABIERTO = 1e12;
+  const cx = (re, im) => ({ re, im });
+  const cSuma = (a, b) => cx(a.re + b.re, a.im + b.im);
+  const cMul = (a, b) => cx(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+  function cDiv(a, b) {
+    const d = b.re * b.re + b.im * b.im;
+    return d > 0 ? cx((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d) : cx(Z_ABIERTO, 0);
+  }
+  const esAbierto = (z) => z.re >= Z_ABIERTO;
+  const pos = (v) => Number(v) > 0;
+
+  // Impedancia de la carga a la frecuencia fHz. L en nH y C en pF; 0 = ese componente no esta
+  function zCarga(c, fHz) {
+    const w = 2 * Math.PI * fHz;
+    const R = Math.max(0, Number(c.rOhm) || 0);
+    switch (c.modelo) {
+      case 'corto': return cx(0, 0);
+      case 'abierto': return cx(Z_ABIERTO, 0);
+      case 'carga50': return cx(50, 0);
+      case 'paralelo': {
+        let y = cx(R > 0 ? 1 / R : 0, 0);
+        if (pos(c.lNh)) y = cSuma(y, cx(0, -1 / (w * c.lNh * 1e-9)));
+        if (pos(c.cPf)) y = cSuma(y, cx(0, w * c.cPf * 1e-12));
+        return cDiv(cx(1, 0), y);
+      }
+      case 'resonante': {
+        // RLC serie que resuena en f0 con factor de calidad Q: L = Q·R/ω0, C = 1/(ω0²·L)
+        const w0 = 2 * Math.PI * (Number(c.f0Mhz) || 1000) * 1e6;
+        const L = Math.max(0.1, Number(c.q) || 5) * Math.max(R, 1) / w0;
+        return cx(R, w * L - 1 / (w * (1 / (w0 * w0 * L))));
+      }
+      default: {
+        let x = 0;
+        if (pos(c.lNh)) x += w * c.lNh * 1e-9;
+        if (pos(c.cPf)) x -= 1 / (w * c.cPf * 1e-12);
+        return cx(R, x);
+      }
+    }
+  }
+  function gammaDeZ(z, z0) {
+    if (esAbierto(z)) return cx(1, 0);
+    return cDiv(cx(z.re - z0, z.im), cx(z.re + z0, z.im));
+  }
+  function zDeGammaZ0(g, z0) {
+    const den = cx(1 - g.re, -g.im);
+    if (den.re * den.re + den.im * den.im < 1e-18) return cx(Z_ABIERTO, 0);
+    return cMul(cx(z0, 0), cDiv(cx(1 + g.re, g.im), den));
+  }
+  // Linea delante de la carga: longitud (m), impedancia Z0, factor de velocidad y perdida en dB/m a 1 GHz
+  function atravesLinea(z, lin, fHz) {
+    if (!lin || !pos(lin.longitudM)) return z;
+    const z0 = Number(lin.z0Ohm) || 50;
+    const beta = (2 * Math.PI * fHz) / (C_LUZ * (Number(lin.vf) || 1));
+    const alfa = ((Number(lin.perdidaDbM) || 0) * Math.sqrt(fHz / 1e9)) / 8.686;
+    const a = Math.exp(-2 * alfa * lin.longitudM);
+    const ph = -2 * beta * lin.longitudM;
+    return zDeGammaZ0(cMul(gammaDeZ(z, z0), cx(a * Math.cos(ph), a * Math.sin(ph))), z0);
+  }
+  // Red L de adaptacion: bobina en serie (lsNh) hacia la carga y condensador en paralelo (cpPf) en el puerto
+  function atravesRed(z, red, fHz) {
+    if (!red) return z;
+    const w = 2 * Math.PI * fHz;
+    let zz = esAbierto(z) || !pos(red.lsNh) ? z : cx(z.re, z.im + w * red.lsNh * 1e-9);
+    if (pos(red.cpPf)) {
+      const yc = cx(0, w * red.cpPf * 1e-12);
+      zz = cDiv(cx(1, 0), esAbierto(zz) ? yc : cSuma(cDiv(cx(1, 0), zz), yc));
+    }
+    return zz;
+  }
+  // Impedancia que ve el puerto del analizador y su coeficiente de reflexion en 50 Ω
+  function zEntradaDut(d, fHz) {
+    return atravesRed(atravesLinea(zCarga(d.carga || {}, fHz), d.linea, fHz), d.red, fHz);
+  }
+  function gammaDut(d, fHz) {
+    return gammaDeZ(zEntradaDut(d, fHz), 50);
+  }
+  const esCarga = (d) => !!(d && d.tipo === 'carga');
+
   function s21Db(fHz, esc) {
     const d = dutActivo(esc);
+    if (esCarga(d)) return -100;
     if (d && d.bpf) return cadena.bypass ? -0.1 : filtroDb(fHz);
     if (!d) return -100;
     const x = (2 * (fHz - d.fcHz)) / d.anchoHz;
@@ -1137,6 +1229,7 @@
   function s11Db(fHz, esc) {
     const d = dutActivo(esc);
     if (d && d.bpf) return 10 * Math.log10(s11Bpf(fHz));
+    if (esCarga(d)) { const g = gammaDut(d, fHz); return 10 * Math.log10(Math.max(1e-12, g.re * g.re + g.im * g.im)); }
     if (!d) return 0;
     // Reflexion: lo que el filtro sin perdidas no deja pasar, mas un minimo de adaptacion en banda.
     // La perdida de insercion es disipativa: no se refleja.
@@ -1153,6 +1246,7 @@
   function dutComplejo(fHz, esc) {
     const d = dutActivo(esc);
     if (d && d.bpf) return bpfComplejo(fHz);
+    if (esCarga(d)) return { s21: { re: 0, im: 0 }, s11: gammaDut(d, fHz) };
     if (!d) return { s21: { re: 0, im: 0 }, s11: { re: 1, im: 0 } };
     const n = d.orden;
     const x = (2 * (fHz - d.fcHz)) / d.anchoHz;
@@ -1338,6 +1432,10 @@
     s21Db,
     s11Db,
     dutComplejo,
+    MODELOS_CARGA,
+    zCarga,
+    zEntradaDut,
+    gammaDut,
     gammaCable,
     modelosCable,
     perdidaCableDbPorM,
