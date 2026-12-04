@@ -8,5 +8,5 @@ desktop.ini
 .vscode/
 *.tmp
 
-# Configuracion local de Claude Code
-.claude/settings.local.json
+# Configuracion local de Claude Code (vista previa y ajustes de esta maquina)
+.claude/
