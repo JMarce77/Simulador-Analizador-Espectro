@@ -1,6 +1,6 @@
 /* Fidelidad del modelo frente a la hoja de datos del R&S FSH4 (version 15.01, julio 2013):
  * DANL con y sin preamplificador, ruido de fase, intermodulacion y armonicos del propio
- * analizador, compresion y avisos de sobrecarga. Ver FIDELIDAD.md. */
+ * analizador, compresion y avisos de sobrecarga. Ver docs/FIDELIDAD.md. */
 (function () {
   'use strict';
   const { prueba, esperar, igual, cerca, entre } = window.FSH4Pruebas;

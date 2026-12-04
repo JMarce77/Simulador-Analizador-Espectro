@@ -2,6 +2,7 @@
 
 ```
 powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1          # resultado en la consola
+npm test                                                            # lo mismo, con Node.js instalado
 powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Abrir   # además abre la página de pruebas
 ```
 

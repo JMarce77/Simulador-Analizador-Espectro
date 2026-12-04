@@ -86,6 +86,14 @@ $faltanSw = [regex]::Matches($original, '(?:src|href)="((?:css|js|icons)/[^"]+|m
 if ($faltanSw) { Write-Host ('FALLO      sw.js no guarda: ' + ($faltanSw -join ', ')) -ForegroundColor Red }
 else { Write-Host 'OK         sw.js guarda todos los ficheros de la pagina (uso sin conexion)' -ForegroundColor Green }
 
+# La version que muestra el simulador (FSH4Util.VERSION) coincide con la de package.json
+$util = [System.IO.File]::ReadAllText((Join-Path $raiz 'js\utilidades.js'), $utf8)
+$verUtil = [regex]::Match($util, "const VERSION = '([^']+)'").Groups[1].Value
+$verPkg = ([System.IO.File]::ReadAllText((Join-Path $raiz 'package.json'), $utf8) | ConvertFrom-Json).version
+$versionMal = $verUtil -ne $verPkg
+if ($versionMal) { Write-Host ("FALLO      version distinta: utilidades.js $verUtil, package.json $verPkg") -ForegroundColor Red }
+else { Write-Host "OK         version $verPkg igual en utilidades.js y package.json" -ForegroundColor Green }
+
 $r = [regex]::Match($texto, 'RESUMEN total=(\d+) ok=(\d+) fallos=(\d+) pendientes=(\d+)')
-if (-not $r.Success -or [int]$r.Groups[3].Value -gt 0 -or $noCapturados -or $faltanSw) { exit 1 }
+if (-not $r.Success -or [int]$r.Groups[3].Value -gt 0 -or $noCapturados -or $faltanSw -or $versionMal) { exit 1 }
 exit 0

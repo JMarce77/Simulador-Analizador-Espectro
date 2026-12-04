@@ -674,7 +674,7 @@
 
   // ===================================================================================
   // Imperfecciones del propio analizador. Cifras de la hoja de datos del R&S FSH4
-  // (version 15.01, julio 2013); las marcadas "estimado" no figuran en ella. Ver FIDELIDAD.md.
+  // (version 15.01, julio 2013); las marcadas "estimado" no figuran en ella. Ver docs/FIDELIDAD.md.
   // ===================================================================================
 
   // DANL tipico (dBm/Hz) con 0 dB de atenuacion: [hasta Hz, valor]. Hoja de datos, valores "typ.".

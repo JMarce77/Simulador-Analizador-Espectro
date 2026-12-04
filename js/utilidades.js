@@ -3,6 +3,9 @@
 (function (global) {
   'use strict';
 
+  // Version del simulador: la misma que "version" en package.json (lo comprueba tests\ejecutar.ps1)
+  const VERSION = '1.0.0';
+
   // ---------- Generales ----------
   function acotar(v, min, max) { return Math.max(min, Math.min(max, v)); }
   function clonar(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
@@ -181,6 +184,7 @@
   }
 
   global.FSH4Util = {
+    VERSION,
     acotar, clonar, marca,
     dbmAMw, mwADbm, offsetNivelDb, unidadNivel, OFFSET_UNIDAD_DB,
     leerFrecuencia, parsearHz, rangoFisicoHz,
