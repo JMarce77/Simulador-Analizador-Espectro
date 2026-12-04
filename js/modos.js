@@ -347,7 +347,7 @@
     const refl = esReflexion(cfg);
     // Con un estandar del kit roscado en el puerto se mide el estandar, no el DUT
     const d = S().respuestaEstandar(fHz, cfg.resultado === 'S22' ? 2 : 1) || S().dutComplejo(fHz);
-    let s = refl ? d.s11 : d.s21;
+    let s = refl ? (cfg.resultado === 'S22' && d.s22 ? d.s22 : d.s11) : d.s21;
     // Error de seguimiento y directividad (sin calibrar, unos ±1.5 dB y 20 dB de directividad)
     const kTrack = cal ? 0.004 : 0.16;
     const kFase = cal ? 0.004 : 0.3;

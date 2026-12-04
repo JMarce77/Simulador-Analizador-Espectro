@@ -8,8 +8,8 @@
   const G = () => window.FSH4Generador;
   const S = () => window.FSH4Senal;
 
-  prueba('Catalogo: 27 escenarios (26 casos y el laboratorio libre) y panel lateral', () => {
-    igual(G().catalogo().length, 27, 'escenarios');
+  prueba('Catalogo: 30 escenarios (29 casos y el laboratorio libre) y panel lateral', () => {
+    igual(G().catalogo().length, 30, 'escenarios');
     // Todas las categorias del catalogo aparecen en la lista del panel
     G().catalogo().forEach((c) => esperar(!!document.querySelector(`.gen-select option[value="${c.id}"]`), `${c.id} en la lista`));
     esperar(!!document.getElementById('gen-panel'), 'falta el panel');
@@ -27,6 +27,10 @@
         // Carta de Smith: |Γ| en la traza; lo que cuenta es que quede en S11 con formato Smith
         const na = window.FSH4Modos.ajustes().NA.cfg;
         esperar(E().modo === 'NA' && na.formato === 'Smith Chart' && na.resultado === 'S11' && isFinite(mx), c.id + ': analizador de redes en Smith');
+      } else if (c.categoria === 'Latiguillos') {
+        // Latiguillos: la traza es la perdida (pocos dB); basta con que este en NA, en dB y calibrado Full 2-Port
+        const na = window.FSH4Modos.ajustes().NA.cfg;
+        esperar(E().modo === 'NA' && na.formato === 'Magnitude' && na.calMetodo === 'Full 2-Port' && isFinite(mx), c.id + ': analizador de redes en transmision');
       } else {
         esperar(isFinite(mx) && isFinite(mn) && mx - mn > 10, c.id + ': traza sin contraste (' + mn + '..' + mx + ')');
       }

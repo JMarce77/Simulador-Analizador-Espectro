@@ -269,3 +269,18 @@ Cómo se usan las cifras:
   desadapta). En el FSH4 (hasta 3.6 GHz) el FSH-Z29 cubre todo el margen, así que el aviso de
   frecuencia del asistente no llega a salir.
 - **Hazlo por mí** (Configurar analizador) calibra sin el asistente y vuelve a conectar el DUT.
+
+## Latiguillos (analizador de redes, S21 / S11 / S22)
+
+- **Modelo**: cable de dos puertos entre el puerto 1 y el 2. Se encadenan las matrices ABCD de
+  un conector (capacidad parásita en paralelo), la línea (Z0, factor de velocidad y pérdida en
+  dB/m a 1 GHz que crece con la raíz de f), el golpe opcional (capacidad en paralelo a una
+  distancia) y el otro conector, y se pasan a parámetros S en 50 Ω.
+- **Qué se mide**: pérdida de inserción, fase y retardo de grupo (L / (vf·c)) y longitud eléctrica
+  en S21; adaptación de cada extremo en S11 y S22. Como el latiguillo es recíproco y casi sin
+  pérdidas, |S11| = |S22|, aunque su fase es distinta.
+- **Escenarios**: latiguillo de 2 m de 1/2" superflexible sano (referencia), 5 m de RG-58 (mucha
+  pérdida) y latiguillo aplastado a 0.7 m. El aplastado incluye también su vista en Distance to
+  Fault (modelo de cable SCF12-50J, añadido a la lista), donde el golpe se localiza a 0.7 m.
+- **Simplificaciones**: los conectores son iguales y se modelan solo con su capacidad; en S11 el
+  rizado del golpe se mezcla con los dos conectores, por eso para localizarlo se usa el DTF.

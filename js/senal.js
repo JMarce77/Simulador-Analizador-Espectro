@@ -1217,9 +1217,59 @@
   }
   const esCarga = (d) => !!(d && d.tipo === 'carga');
 
+  // ---------- Analizador de redes: latiguillo (cable de dos puertos entre el puerto 1 y el 2) ----------
+  // dut.tipo === 'latiguillo', dut.latiguillo = { longitudM, z0Ohm, vf, perdidaDbM (dB/m a 1 GHz, crece
+  // con la raiz de f), conectorPf (capacidad parasita de cada conector), falloDistM y falloPf (punto
+  // aplastado: capacidad en paralelo; 0 = sin fallo) }. Se encadenan las matrices ABCD de conector,
+  // tramos de linea, fallo y conector, y se pasan a parametros S en 50 Ω.
+  const esLatiguillo = (d) => !!(d && d.tipo === 'latiguillo');
+  const cResta = (a, b) => cx(a.re - b.re, a.im - b.im);
+  function abcdMul(m, n) {
+    return [
+      cSuma(cMul(m[0], n[0]), cMul(m[1], n[2])), cSuma(cMul(m[0], n[1]), cMul(m[1], n[3])),
+      cSuma(cMul(m[2], n[0]), cMul(m[3], n[2])), cSuma(cMul(m[2], n[1]), cMul(m[3], n[3]))
+    ];
+  }
+  function abcdParalelo(cPf, fHz) {
+    return [cx(1, 0), cx(0, 0), cx(0, 2 * Math.PI * fHz * (Number(cPf) || 0) * 1e-12), cx(1, 0)];
+  }
+  function abcdLinea(l, lat, fHz) {
+    const z0 = Number(lat.z0Ohm) || 50;
+    const a = (((Number(lat.perdidaDbM) || 0) * Math.sqrt(fHz / 1e9)) / 8.686) * l;
+    const b = ((2 * Math.PI * fHz) / (C_LUZ * (Number(lat.vf) || 1))) * l;
+    const ch = cx(Math.cosh(a) * Math.cos(b), Math.sinh(a) * Math.sin(b));
+    const sh = cx(Math.sinh(a) * Math.cos(b), Math.cosh(a) * Math.sin(b));
+    return [ch, cMul(cx(z0, 0), sh), cDiv(sh, cx(z0, 0)), ch];
+  }
+  function latiguilloComplejo(d, fHz) {
+    const lat = d.latiguillo || {};
+    const L = Math.max(0, Number(lat.longitudM) || 0);
+    const dist = Math.min(L, Math.max(0, Number(lat.falloDistM) || 0));
+    let m = abcdParalelo(lat.conectorPf, fHz);
+    if (Number(lat.falloPf) > 0) {
+      m = abcdMul(m, abcdLinea(dist, lat, fHz));
+      m = abcdMul(m, abcdParalelo(lat.falloPf, fHz));
+      m = abcdMul(m, abcdLinea(L - dist, lat, fHz));
+    } else {
+      m = abcdMul(m, abcdLinea(L, lat, fHz));
+    }
+    m = abcdMul(m, abcdParalelo(lat.conectorPf, fHz));
+    const [A, B, C, D] = m;
+    const b50 = cDiv(B, cx(50, 0));
+    const c50 = cMul(C, cx(50, 0));
+    const den = cSuma(cSuma(A, b50), cSuma(c50, D));
+    return {
+      s11: cDiv(cResta(cSuma(A, b50), cSuma(c50, D)), den),
+      s22: cDiv(cResta(cSuma(b50, D), cSuma(A, c50)), den),
+      s21: cDiv(cx(2, 0), den)
+    };
+  }
+
+  const db20 = (c) => 20 * Math.log10(Math.max(1e-6, Math.hypot(c.re, c.im)));
   function s21Db(fHz, esc) {
     const d = dutActivo(esc);
     if (esCarga(d)) return -100;
+    if (esLatiguillo(d)) return db20(latiguilloComplejo(d, fHz).s21);
     if (d && d.bpf) return cadena.bypass ? -0.1 : filtroDb(fHz);
     if (!d) return -100;
     const x = (2 * (fHz - d.fcHz)) / d.anchoHz;
@@ -1230,6 +1280,7 @@
     const d = dutActivo(esc);
     if (d && d.bpf) return 10 * Math.log10(s11Bpf(fHz));
     if (esCarga(d)) { const g = gammaDut(d, fHz); return 10 * Math.log10(Math.max(1e-12, g.re * g.re + g.im * g.im)); }
+    if (esLatiguillo(d)) return db20(latiguilloComplejo(d, fHz).s11);
     if (!d) return 0;
     // Reflexion: lo que el filtro sin perdidas no deja pasar, mas un minimo de adaptacion en banda.
     // La perdida de insercion es disipativa: no se refleja.
@@ -1303,6 +1354,7 @@
     const d = dutActivo(esc);
     if (d && d.bpf) return bpfComplejo(fHz);
     if (esCarga(d)) return { s21: { re: 0, im: 0 }, s11: gammaDut(d, fHz) };
+    if (esLatiguillo(d)) return latiguilloComplejo(d, fHz);
     if (!d) return { s21: { re: 0, im: 0 }, s11: { re: 1, im: 0 } };
     const n = d.orden;
     const x = (2 * (fHz - d.fcHz)) / d.anchoHz;
@@ -1390,6 +1442,7 @@
     'LCF12-50J': { nombre: 'LCF12-50J (1/2")', velocidad: 0.88, perdida1GHz: 10.9 },
     'LCF78-50JA': { nombre: 'LCF78-50JA (7/8")', velocidad: 0.89, perdida1GHz: 4.1 },
     'RG213': { nombre: 'RG-213', velocidad: 0.66, perdida1GHz: 26.0 },
+    'SCF12-50J': { nombre: 'SCF12-50J (1/2" superflexible)', velocidad: 0.82, perdida1GHz: 11.0 },
     'Usuario': { nombre: 'Modelo de usuario', velocidad: 0.85, perdida1GHz: 10.0 }
   };
 
@@ -1501,6 +1554,7 @@
     zCarga,
     zEntradaDut,
     gammaDut,
+    latiguilloComplejo,
     gammaCable,
     modelosCable,
     perdidaCableDbPorM,

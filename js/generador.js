@@ -78,6 +78,11 @@
   function dutCarga(nombre, carga, extra) {
     return Object.assign({ nombre, tipo: 'carga', carga: Object.assign({ modelo: 'serie', rOhm: 50, lNh: 0, cPf: 0, f0Mhz: 1000, q: 5 }, carga), linea: null, red: null }, extra || {});
   }
+  // Latiguillo de dos puertos entre el puerto 1 y el 2 (FSH4Senal: dut.tipo 'latiguillo')
+  function dutLatiguillo(nombre, lat) {
+    return { nombre, tipo: 'latiguillo', latiguillo: Object.assign({ longitudM: 2, z0Ohm: 50, vf: 0.82, perdidaDbM: 0.11, conectorPf: 0.08, falloDistM: 0, falloPf: 0 }, lat) };
+  }
+  const NA_TRANSMISION = { resultado: 'S21', formato: 'Magnitude', calMetodo: 'Full 2-Port' };
   function dutFiltro() {
     return { nombre: 'Filtro TX 2.1 GHz', fcHz: 2.14e9, anchoHz: 60e6, orden: 5, perdidaDb: 0.8, rlBandaDb: 20 };
   }
@@ -450,6 +455,32 @@
         cable: cableBueno('LCF12-50J', 35),
         dut: dutCarga('Adaptador 3 cm + carga 100 Ω', { modelo: 'serie', rOhm: 100, lNh: 0, cPf: 0 }, { linea: { longitudM: 0.03, z0Ohm: 50, vf: 0.7, perdidaDbM: 0 } })
       })
+    },
+    {
+      id: 'latiguillo-bueno', categoria: 'Latiguillos', nombre: 'Latiguillo de 2 m de 1/2" superflexible en buen estado',
+      descripcion: 'Un latiguillo de 2 m de cable de 1/2" superflexible (factor de velocidad 0.82, unos 0.11 dB/m a 1 GHz) con conectores N, conectado entre el puerto 1 y el puerto 2 del FSH4. Es la referencia de un latiguillo sano: poca pérdida de inserción, que crece con la raíz de la frecuencia, y buena adaptación en los dos extremos.',
+      comoVerlo: 'S21 (Transmission Fwd) en Magnitude, calibrado Full 2-Port: la pérdida de inserción es de unos 0.25 dB a 1 GHz y de unos 0.4 dB a 3 GHz. Con el formato Phase la fase cae en línea recta; Group Delay da unos 8.1 ns y Electrical Length unos 2.44 m (2 m / 0.82). En Reflection Port 1 la pérdida de retorno pasa de 25 dB.',
+      sugerencia: { modo: 'NA', freqGhz: 1.8, spanMhz: 3400, refDbm: 0, rangoDb: 2, na: NA_TRANSMISION },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutLatiguillo('Latiguillo 1/2" superflexible 2 m', {}) })
+    },
+    {
+      id: 'latiguillo-rg58', categoria: 'Latiguillos', nombre: 'Latiguillo de 5 m de RG-58: demasiada pérdida en alta frecuencia',
+      descripcion: 'Alguien ha puesto 5 m de RG-58 (cable fino, factor de velocidad 0.66, unos 0.66 dB/m a 1 GHz) como latiguillo de una antena. Está bien adaptado, pero pierde mucho y cada vez más al subir la frecuencia: a 2 GHz se come más de 4 dB de la señal.',
+      comoVerlo: 'S21 (Transmission Fwd) en Magnitude, calibrado Full 2-Port. Pon marcadores a 900 MHz, 1.8 GHz y 2.6 GHz y compara la pérdida (unos 3.2, 4.4 y 5.3 dB). Compáralo con el escenario del latiguillo de 1/2": la pérdida crece con la raíz de la frecuencia y con la longitud.',
+      sugerencia: { modo: 'NA', freqGhz: 1.8, spanMhz: 3400, refDbm: 0, rangoDb: 10, na: NA_TRANSMISION },
+      crear: () => ({ emisores: [], cable: cableBueno('LCF12-50J', 35), dut: dutLatiguillo('Latiguillo RG-58 5 m', { longitudM: 5, vf: 0.66, perdidaDbM: 0.66, conectorPf: 0.1 }) })
+    },
+    {
+      id: 'latiguillo-aplastado', categoria: 'Latiguillos', nombre: 'Latiguillo aplastado a 0.7 m de un conector',
+      descripcion: 'El latiguillo de 2 m de 1/2" quedó pisado por una escalera a 0.7 m del conector del puerto 1. El aplastamiento acerca el vivo a la malla y se comporta como un condensador en paralelo: refleja parte de la señal, sobre todo en alta frecuencia. La pérdida de retorno baja y aparece un rizado cuyo periodo depende de la distancia entre el golpe y el conector.',
+      comoVerlo: 'S11 (Reflection Port 1) en Magnitude, calibrado Full 2-Port: la pérdida de retorno baja hacia 15 dB en alta frecuencia y riza (el golpe interfiere con los dos conectores, a 0.7 y a 1.3 m). S22 tiene la misma magnitud (el latiguillo es recíproco y casi sin pérdidas) y en S21 el efecto es mucho menor. Para localizarlo, pasa a Distance to Fault con el latiguillo en el puerto 1 y una carga de 50 Ω al final: Select Cable Model › SCF12-50J y Cable Length 3 m; el pico sale a 0.7 m.',
+      sugerencia: { modo: 'NA', freqGhz: 1.8, spanMhz: 3400, refDbm: 0, rangoDb: 50, na: { resultado: 'S11', formato: 'Magnitude', calMetodo: 'Full 2-Port' } },
+      crear: () => ({
+        emisores: [],
+        // El mismo latiguillo visto en Distance to Fault, con la carga de 50 Ω en el extremo
+        cable: { modelo: 'SCF12-50J', longitudM: 2, reflexiones: [{ nombre: 'Aplastamiento', distM: 0.7, rlDb: 16 }, { nombre: 'Conector del extremo', distM: 2, rlDb: 28 }] },
+        dut: dutLatiguillo('Latiguillo 1/2" aplastado', { falloDistM: 0.7, falloPf: 0.5 })
+      })
     }
   ];
 
@@ -507,7 +538,7 @@
     else Mo.activar(modo);
     const cambios = { frecuenciaCentroGhz: sug.freqGhz, spanMhz: sug.spanMhz, vistaFrecuencia: 'center', freqOffsetMhz: 0, estadoBarridoTexto: '' };
     if (sug.rbw) Object.assign(cambios, { rbw: sug.rbw, rbwAuto: false });
-    if (typeof sug.refDbm === 'number') Object.assign(cambios, { referenciaDbm: sug.refDbm, refPosicion: 10, rangoVerticalDb: modo === 'DTF' ? 50 : 100 });
+    if (typeof sug.refDbm === 'number') Object.assign(cambios, { referenciaDbm: sug.refDbm, refPosicion: 10, rangoVerticalDb: sug.rangoDb || (modo === 'DTF' ? 50 : 100) });
     cambios.preamp = !!sug.preamp;
     // Ref Offset: atenuacion o acoplador entre el equipo y el analizador (0 dB si no se indica)
     cambios.refOffsetDb = typeof sug.refOffsetDb === 'number' ? sug.refOffsetDb : 0;
@@ -518,7 +549,7 @@
     if (modo === 'NA') {
       const na = Mo.ajustes().NA.cfg;
       const r = global.FSH4Util.rangoFisicoHz(E.obtener());
-      if (!sug.na || sug.na.calibrar !== false) Object.assign(na, { calibrado: true, calMetodo: 'Full 1-Port Port 1', calInicioHz: r.inicio, calFinHz: r.fin });
+      if (!sug.na || sug.na.calibrar !== false) Object.assign(na, { calibrado: true, calMetodo: metodoCalNa(sug), calInicioHz: r.inicio, calFinHz: r.fin });
       else Object.assign(na, { calibrado: false, calMetodo: '' });
     }
     if (modo === 'SPECTRUM' && sug.medida && global.FSH4Medidas) {
@@ -531,7 +562,7 @@
     } else if (modo === 'SPECTRUM') Me.aplicarMenu('SPECTRUM');
     else Me.aplicarMenu(Me.menuRaiz(E.obtener()));
     refrescarAnalizador();
-    return S().salidaRf() ? 'Analizador configurado' : 'Analizador configurado (salida en RF OFF: pulsa RF ON/OFF)';
+    return S().salidaRf() || !S().escenario().emisores.length ? 'Analizador configurado' : 'Analizador configurado (salida en RF OFF: pulsa RF ON/OFF)';
   }
 
   // ===================================================================================
@@ -543,9 +574,12 @@
   const definicion = (esc) => ({ emisores: esc.emisores, cable: esc.cable || null, dut: esc.dut || null });
 
   // Ajustes del analizador de redes que pide un escenario: los de la carta de Smith por defecto
+  // Calibracion que pide el escenario: Full 1-Port (carta de Smith) o Full 2-Port (latiguillos)
+  function metodoCalNa(sug) { return (sug.na && sug.na.calMetodo) || 'Full 1-Port Port 1'; }
   function configNa(sug) {
     const na = Object.assign({}, sug.na || {});
     delete na.calibrar;
+    delete na.calMetodo;
     return Object.assign({ zRefOhm: 50, zoomOn: false, offsetP1M: 0, offsetP2M: 0 }, na);
   }
 
@@ -607,6 +641,11 @@
       if (malos.length) return `valores de la carga no válidos: ${malos.join(', ')}`;
       if (dut.linea && !(enRango(dut.linea.longitudM, 0, 1000) && enRango(dut.linea.z0Ohm, 1, 1000) && enRango(dut.linea.vf, 0.1, 1))) return 'línea del DUT no válida (longitudM 0-1000 m, z0Ohm 1-1000 Ω, vf 0.1-1)';
       if (dut.red && !(enRango(dut.red.lsNh, 0, 1e5) && enRango(dut.red.cpPf, 0, 1e5))) return 'red de adaptación del DUT no válida';
+    }
+    if (dut && dut.tipo === 'latiguillo') {
+      const l = dut.latiguillo;
+      if (!l || !(enRango(l.longitudM, 0.01, 1000) && enRango(l.z0Ohm, 1, 1000) && enRango(l.vf, 0.1, 1) && enRango(l.perdidaDbM, 0, 100))) return 'latiguillo no válido (longitudM 0.01-1000 m, z0Ohm 1-1000 Ω, vf 0.1-1, perdidaDbM 0-100)';
+      if (!['conectorPf', 'falloDistM', 'falloPf'].every((k) => l[k] === undefined || enRango(l[k], 0, 1000))) return 'conectores o fallo del latiguillo no válidos';
     }
     const sug = d.sugerencia;
     if (sug && !(NOMBRE_MODO[sug.modo] && esNumero(sug.freqGhz) && sug.freqGhz > 0 && esNumero(sug.spanMhz) && sug.spanMhz > 0)) return 'sugerencia de configuración no válida';
@@ -806,8 +845,11 @@
     const na = () => global.FSH4Modos.ajustes().NA.cfg;
     if (sug.modo === 'NA') {
       pasos.push({ que: 'Medida vectorial', como: 'MEAS › Meas Mode › Vector', hecho: (e) => enModo(e) && na().medida === 'Vector' });
-      pasos.push({ que: 'Reflexión en el puerto 1 (S11)', como: 'MEAS › Result Display › Reflection Port 1', hecho: (e) => enModo(e) && na().resultado === 'S11' });
-      pasos.push({ que: 'Formato carta de Smith', como: 'MEAS › Format › Smith Chart', hecho: (e) => enModo(e) && na().formato === 'Smith Chart' });
+      const res = (sug.na && sug.na.resultado) || 'S11';
+      const fmt = (sug.na && sug.na.formato) || 'Smith Chart';
+      const RES = { S11: ['Reflexión en el puerto 1 (S11)', 'Reflection Port 1'], S21: ['Transmisión del puerto 1 al 2 (S21)', 'Transmission Fwd'], S22: ['Reflexión en el puerto 2 (S22)', 'Reflection Port 2'], S12: ['Transmisión del puerto 2 al 1 (S12)', 'Transmission Rev'] };
+      pasos.push({ que: RES[res][0], como: `MEAS › Result Display › ${RES[res][1]}`, hecho: (e) => enModo(e) && na().resultado === res });
+      pasos.push({ que: fmt === 'Smith Chart' ? 'Formato carta de Smith' : `Formato ${fmt}`, como: `MEAS › Format › ${fmt}`, hecho: (e) => enModo(e) && na().formato === fmt });
     }
     // Una medida de MEAS > Meas Mode ajusta ella misma span, RBW, detector... (manual 5.1)
     if (sug.medida) {
@@ -849,10 +891,18 @@
     }
     if (typeof sug.refDbm === 'number') {
       const r = sug.refDbm;
+      const uRef = sug.modo === 'NA' || sug.modo === 'DTF' ? 'dB' : 'dBm';
       pasos.push({
-        que: `Nivel de referencia ${r} dBm`,
+        que: `Nivel de referencia ${r} ${uRef}`,
         como: r < 0 ? `AMPT › teclea ${-r} › tecla GHz/−dBm (negativo)` : `AMPT › teclea ${r} › tecla MHz/dBm`,
         hecho: (e) => enModo(e) && casi(e.referenciaDbm, r, 0.05)
+      });
+    }
+    if (sug.rangoDb) {
+      pasos.push({
+        que: `Rango vertical ${sug.rangoDb} dB`,
+        como: `AMPT › Range › ${sug.rangoDb} dB`,
+        hecho: (e) => enModo(e) && Number(e.rangoVerticalDb) === sug.rangoDb
       });
     }
     if (sug.preamp) {
@@ -863,14 +913,18 @@
       });
     }
     if (sug.modo === 'NA' && !(sug.na && sug.na.calibrar === false)) {
+      const metodo = metodoCalNa(sug);
+      const dosPuertos = metodo === 'Full 2-Port';
       pasos.push({
-        que: 'Calibración del puerto 1 (con el span ya puesto)',
-        como: 'MEAS › Calibration › Full 1-Port Port 1 › Continue',
-        nota: 'Rosca en el generador (pestaña Kit Cal) el Open, el Short y el Load que pida el FSH4 y pulsa Continue en cada paso.',
-        hecho: (e) => enModo(e) && !!na().calibrado
+        que: dosPuertos ? 'Calibración Full 2-Port (con el span ya puesto)' : 'Calibración del puerto 1 (con el span ya puesto)',
+        como: `MEAS › Calibration › ${metodo} › Continue`,
+        nota: dosPuertos
+          ? 'Rosca en el generador (pestaña Kit Cal) el Open, el Short y el Load en el puerto 1 y en el 2, y al final el Through, pulsando Continue en cada paso.'
+          : 'Rosca en el generador (pestaña Kit Cal) el Open, el Short y el Load que pida el FSH4 y pulsa Continue en cada paso.',
+        hecho: (e) => enModo(e) && !!na().calibrado && (!dosPuertos || na().calMetodo === 'Full 2-Port')
       });
       pasos.push({
-        que: 'DUT conectado de nuevo en el puerto 1',
+        que: dosPuertos ? 'Latiguillo conectado entre el puerto 1 y el 2' : 'DUT conectado de nuevo en el puerto 1',
         como: 'Generador › Kit Cal › DUT / cable del escenario',
         hecho: (e) => enModo(e) && !!na().calibrado && !S().conexionCal().estandar
       });
@@ -1007,7 +1061,7 @@
     const entrada = entradaCatalogo(id);
     const esc = S().escenario();
     if (pestanaActiva === 'cable' && !esc.cable) pestanaActiva = 'escenario';
-    const hayCarga = !!(esc.dut && esc.dut.tipo === 'carga');
+    const hayCarga = !!(esc.dut && (esc.dut.tipo === 'carga' || esc.dut.tipo === 'latiguillo'));
     if (pestanaActiva === 'dut' && !hayCarga) pestanaActiva = 'escenario';
 
     // Placa frontal del equipo (siempre visible): modelo, margen de frecuencias y cierre
@@ -1033,6 +1087,7 @@
       'Problema del emplazamiento': 'Problemas del emplazamiento',
       'Medidas guiadas': 'Medidas guiadas',
       'Carta de Smith': 'Carta de Smith (analizador de redes)',
+      'Latiguillos': 'Latiguillos (analizador de redes)',
       'Importado': 'Importados de fichero'
     };
     Object.keys(NOMBRES_CATEGORIA).forEach((cat) => {
@@ -1143,7 +1198,7 @@
 
     // Cable y antena
     if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
-    if (hayCarga) paginas.dut.appendChild(seccionDut(esc.dut));
+    if (hayCarga) paginas.dut.appendChild(esc.dut.tipo === 'latiguillo' ? seccionLatiguillo(esc.dut) : seccionDut(esc.dut));
     paginas.recepcion.appendChild(seccionRecepcion());
     paginas.kit.appendChild(seccionKit());
 
@@ -1628,6 +1683,44 @@
   }
 
   // DUT de un puerto para el analizador de redes (carta de Smith): carga, linea y red L
+  function seccionLatiguillo(d) {
+    const caja = el('div', { class: 'gen-dut' });
+    const l = d.latiguillo;
+    const num = (campo, paso, min, max) => {
+      const inp = el('input', { type: 'number', step: String(paso), min: String(min), max: String(max), class: 'gen-num', 'data-dut': campo });
+      inp.value = Number(l[campo]) || 0;
+      inp.addEventListener('change', () => {
+        const v = parseFloat(inp.value);
+        if (Number.isFinite(v) && v >= min && v <= max) { l[campo] = v; cambio(); }
+        pintar();
+      });
+      return inp;
+    };
+    caja.appendChild(el('h4', { text: `Latiguillo entre el puerto 1 y el 2: ${d.nombre}` }));
+    caja.appendChild(el('div', { class: 'gen-fila2' }, [
+      el('label', { class: 'gen-campo' }, ['Longitud (m)', num('longitudM', 0.01, 0.01, 1000)]),
+      el('label', { class: 'gen-campo' }, ['Impedancia Z0 (Ω)', num('z0Ohm', 1, 1, 1000)])
+    ]));
+    caja.appendChild(el('div', { class: 'gen-fila2' }, [
+      el('label', { class: 'gen-campo' }, ['Factor de velocidad', num('vf', 0.01, 0.1, 1)]),
+      el('label', { class: 'gen-campo' }, ['Pérdida (dB/m a 1 GHz)', num('perdidaDbM', 0.01, 0, 100)])
+    ]));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Conectores (pF parásitos, cada uno)', num('conectorPf', 0.01, 0, 1000)]));
+    caja.appendChild(el('h4', { text: 'Aplastamiento o golpe (0 pF = sin fallo)' }));
+    caja.appendChild(el('div', { class: 'gen-fila2' }, [
+      el('label', { class: 'gen-campo' }, ['Distancia al puerto 1 (m)', num('falloDistM', 0.01, 0, 1000)]),
+      el('label', { class: 'gen-campo' }, ['Capacidad (pF)', num('falloPf', 0.05, 0, 1000)])
+    ]));
+    // Lo que deberia medir el FSH4, para comprobar la medida
+    const L = Number(l.longitudM) || 0;
+    const vf = Number(l.vf) || 1;
+    const tauNs = (L / (vf * S().C_LUZ)) * 1e9;
+    const il = (fGhz) => -S().s21Db(fGhz * 1e9);
+    caja.appendChild(el('p', { class: 'gen-meta', 'data-dut': 'lectura', text: `Longitud eléctrica ${(L / vf).toFixed(3)} m · retardo ${tauNs.toFixed(2)} ns · pérdida de inserción ${il(1).toFixed(2)} dB a 1 GHz y ${il(3).toFixed(2)} dB a 3 GHz` }));
+    caja.appendChild(el('p', { class: 'gen-meta', text: 'Mídelo con el analizador de redes: S21 (Transmission Fwd) para la pérdida de inserción, la fase, el retardo de grupo y la longitud eléctrica; S11 y S22 para la adaptación de cada extremo. Calibra antes con Full 2-Port (pestaña Kit Cal).' }));
+    return caja;
+  }
+
   function seccionDut(d) {
     const caja = el('div', { class: 'gen-dut' });
     const c = d.carga;
