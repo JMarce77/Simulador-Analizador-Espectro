@@ -11,7 +11,7 @@ Fuentes:
 - **Manual**: *R&S FSH Operating Manual 1173.6275.12 - 39*. Teclas, menús, tablas de atenuación y comportamiento de las medidas.
 - **Hoja de datos**: *R&S FSH4/FSH8/FSH13/FSH20 Specifications, versión 15.01, julio 2013*. Cifras de ruido, distorsión y ruido de fase. Se usan los valores **típicos** cuando la hoja los da, y si no, el valor garantizado o nominal.
 
-El código de esta parte está en `js/senal.js`, sección "Imperfecciones del propio analizador". Las pruebas que lo vigilan están en `tests/prueba_fidelidad.js`.
+El código de esta parte está en `app/js/senal.js`, sección "Imperfecciones del propio analizador". Las pruebas que lo vigilan están en `tests/prueba_fidelidad.js`.
 
 ## 1. Cifras de la hoja de datos (reales)
 
@@ -27,7 +27,7 @@ El código de esta parte está en `js/senal.js`, sección "Imperfecciones del pr
 | Preamplificador | 20 dB | manual 5.2.2.6 |
 | RBW | 1 Hz – 3 MHz en secuencia 1-3, filtros gaussianos | — |
 
-La tabla de atenuación automática frente al nivel de referencia sale del manual (5.2.2.5). Tiene cuatro columnas: Low Noise y Low Distortion, cada una con y sin preamplificador. Está en `js/menus.js` (`tablaAtenuacion`).
+La tabla de atenuación automática frente al nivel de referencia sale del manual (5.2.2.5). Tiene cuatro columnas: Low Noise y Low Distortion, cada una con y sin preamplificador. Está en `app/js/menus.js` (`tablaAtenuacion`).
 
 Cómo se usan las cifras:
 - **DANL**: el atenuador suma su valor al ruido dB a dB.

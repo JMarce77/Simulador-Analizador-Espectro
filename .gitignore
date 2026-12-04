@@ -1,0 +1,16 @@
+# Manual del fabricante (documento de terceros, 14 MB): se guarda fuera del control de versiones
+*.pdf
+
+# Sistema y editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+*.tmp
+
+# Configuracion local de Claude Code (vista previa y ajustes de esta maquina)
+.claude/
+
+# App de escritorio (Electron): dependencias y paquetes generados
+node_modules/
+dist/

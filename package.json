@@ -1,0 +1,49 @@
+{
+  "name": "simulador-fsh4",
+  "productName": "Simulador FSH4",
+  "version": "1.0.1",
+  "description": "Simulador de formación del analizador de espectro y redes portátil R&S FSH4",
+  "main": "escritorio/main.js",
+  "private": true,
+  "author": "jmmm1",
+  "scripts": {
+    "start": "electron .",
+    "test": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/ejecutar.ps1",
+    "dist": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "es.local.simulador-fsh4",
+    "productName": "Simulador FSH4",
+    "directories": { "output": "dist" },
+    "files": [
+      "escritorio/**",
+      "app/carcasa_fsh4.html",
+      "app/css/**",
+      "app/js/**",
+      "app/icons/**",
+      "docs/FSH_OperatingManual_en_FW3.60~1.pdf"
+    ],
+    "asar": true,
+    "asarUnpack": ["docs/*.pdf"],
+    "win": {
+      "icon": "app/icons/icono-512.png",
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Simulador FSH4",
+      "artifactName": "Simulador-FSH4-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Simulador-FSH4-Portable-${version}.${ext}"
+    }
+  }
+}

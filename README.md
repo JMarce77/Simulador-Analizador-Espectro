@@ -1,0 +1,94 @@
+# Simulador del analizador R&S FSH4
+
+Simulador de formación del analizador de espectro y redes portátil **Rohde & Schwarz FSH4**
+(100 kHz – 3,6 GHz). Reproduce el frontal del equipo, sus menús y sus medidas siguiendo el
+manual de operación (firmware 3.60), con un generador de escenarios RF y prácticas guiadas.
+
+Es una página web sin dependencias: HTML, CSS y JavaScript, sin compilar y sin servidor propio.
+
+## Qué incluye
+
+- **Frontal del equipo:** teclas, softkeys F1–F6, rueda, teclado numérico y pantalla.
+- **Modos de medida:** Spectrum, Network Analyzer, Distance-to-Fault, Power Meter, Receiver,
+  Interference Analyzer, Maps y Digital Modulation.
+- **Calibración** con los kits R&S FSH-Z28 / FSH-Z29 y su asistente paso a paso.
+- **Generador RF** (panel derecho): 30 escenarios. Incluyen emisoras, telefonía, interferencias,
+  cables, antenas y latiguillos. Cada escenario indica cómo conectar el equipo y qué lectura
+  esperar.
+- **Ayuda y práctica** (panel izquierdo):
+  - explica cada tecla y menú, con enlace a su página del manual;
+  - guía las medidas paso a paso, resaltando la tecla que toca pulsar.
+- **Sesión:** se guarda entre usos.
+
+Qué es fiel al equipo real y qué es una aproximación se detalla en
+[docs/FIDELIDAD.md](docs/FIDELIDAD.md).
+
+## Cómo usarlo
+
+| Dónde | Cómo |
+|---|---|
+| Navegador del PC | Abrir `app/carcasa_fsh4.html` (Edge o Chrome). |
+| Windows, como programa | Instalador generado con Electron: [docs/instalar-windows.md](docs/instalar-windows.md). |
+| Android o tableta | App web instalable (PWA), sin conexión: [docs/instalar-android.md](docs/instalar-android.md). |
+
+Al cargar, el analizador está apagado: pulsa **POWER** (tecla amarilla) para encenderlo con
+los ajustes de fábrica.
+
+## Estructura
+
+```
+app/                      la app web: lo único que se publica y se empaqueta
+  carcasa_fsh4.html       página del simulador (frontal y paneles)
+  index.html              redirige al simulador (raíz del sitio publicado)
+  manifest.webmanifest    app web instalable: nombre, iconos, pantalla completa
+  sw.js                   service worker: uso sin conexión
+  css/                    estilos del frontal, la pantalla, el generador y la ayuda
+  js/                     módulos del simulador (ver abajo)
+  icons/                  iconos de la app
+escritorio/               proceso principal de la app de Windows (Electron)
+tests/                    pruebas automáticas (tests/LEEME.md)
+docs/                     documentación y manual del fabricante (el PDF no va en git)
+.github/workflows/        publicación de app/ en GitHub Pages
+package.json              Electron, npm test y npm run dist
+```
+
+Módulos de `app/js/` (cada uno expone un objeto `window.FSH4...`):
+
+| Fichero | Función |
+|---|---|
+| `utilidades.js` | Funciones puras comunes y versión del simulador. |
+| `estado.js` | Estado del instrumento y ajustes de fábrica. |
+| `senal.js` | Modelo de señal: emisores, ruido, cables, DUT y kits de calibración. |
+| `grafica.js` | Dibujo de la pantalla: trazas, rejilla, marcadores y diálogos. |
+| `controles.js` | Eventos del frontal: teclas, rueda y arranque. |
+| `menus.js` | Menús, softkeys y campos de entrada. |
+| `modos.js` | Modos de medida y asistente de calibración. |
+| `medidas.js` | Medidas de Spectrum: potencia de canal, OBW, ACLR, etc. |
+| `transductores.js` | Factores de antena y transductores. |
+| `demodulador.js`, `audio.js` | Demodulación AM/FM y sonido. |
+| `generador.js` | Panel del generador de escenarios RF. |
+| `ayuda_textos.js`, `ayuda.js` | Textos de ayuda y panel de ayuda y práctica. |
+| `persistencia.js` | Guardar y recuperar la sesión (localStorage). |
+
+## Pruebas
+
+```powershell
+npm test
+```
+
+Sin Node.js: `powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1`. Necesitan
+Microsoft Edge (se ejecutan sin ventana). Detalles en [tests/LEEME.md](tests/LEEME.md).
+
+## Versión
+
+La versión aparece junto al título del panel de ayuda. Está en `package.json` y en
+`app/js/utilidades.js` (`VERSION`); las pruebas comprueban que coincidan.
+
+## Manual del fabricante
+
+Los enlaces de la ayuda apuntan a `docs/FSH_OperatingManual_en_FW3.60~1.pdf`, el manual de
+operación de Rohde & Schwarz. Es un documento de terceros y no se guarda en el repositorio:
+descárgalo de la web del fabricante y colócalo en `docs/` con ese nombre.
+
+R&S y FSH son marcas de Rohde & Schwarz. Este simulador es un proyecto de formación
+independiente.

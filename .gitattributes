@@ -1,0 +1,5 @@
+# Los ficheros de texto se guardan con finales de linea LF (como estan escritos)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary

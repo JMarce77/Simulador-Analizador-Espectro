@@ -1,7 +1,7 @@
 # Instalar el simulador en Android (app web instalable)
 
-El simulador es una app web instalable (PWA): `manifest.webmanifest` le da nombre, icono y
-pantalla completa, y `sw.js` guarda los ficheros en el dispositivo para usarlo sin conexión.
+El simulador es una app web instalable (PWA): `app/manifest.webmanifest` le da nombre, icono y
+pantalla completa, y `app/sw.js` guarda los ficheros en el dispositivo para usarlo sin conexión.
 
 ## 1. Publicarlo en una dirección https
 
@@ -10,12 +10,14 @@ GitHub Pages:
 
 1. Crea un repositorio en GitHub y sube este proyecto (el manual PDF no se sube: está en
    `.gitignore` y es un documento de Rohde & Schwarz).
-2. En el repositorio: *Settings › Pages › Build and deployment › Deploy from a branch*, rama
-   `main`, carpeta `/ (root)`.
+2. En el repositorio: *Settings › Pages › Build and deployment › Source: GitHub Actions*. El
+   flujo `.github/workflows/pages.yml` publica la carpeta `app/` en cada push a `main` que la
+   cambie (o a mano desde la pestaña *Actions*).
 3. Al cabo de un minuto queda en `https://<usuario>.github.io/<repositorio>/` (la raíz abre el
    simulador).
 
-Sirve igual cualquier hosting de páginas estáticas (Netlify, Cloudflare Pages...).
+Sirve igual cualquier hosting de páginas estáticas (Netlify, Cloudflare Pages...): se publica
+solo el contenido de `app/`.
 
 ## 2. Instalarlo en el móvil o la tableta
 
@@ -26,7 +28,7 @@ Sirve igual cualquier hosting de páginas estáticas (Netlify, Cloudflare Pages.
 ## Actualizaciones
 
 Con conexión, la app siempre carga la versión publicada y actualiza su copia. Si añades o
-quitas ficheros, añádelos a la lista `FICHEROS` de `sw.js` y sube `VERSION` (`fsh4-v2`...).
+quitas ficheros, añádelos a la lista `FICHEROS` de `app/sw.js` y sube `VERSION` (`fsh4-v2`...).
 Las pruebas (`tests\ejecutar.ps1`) avisan si la página carga un fichero que `sw.js` no guarda.
 
 ## Limitaciones

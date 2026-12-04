@@ -297,6 +297,7 @@
     cuerpo.innerHTML = '';
     cuerpo.appendChild(el('div', { class: 'ay-cabecera' }, [
       el('span', { class: 'ay-titulo', text: 'Ayuda y práctica' }),
+      el('span', { class: 'ay-version', title: 'Versión del simulador', text: `v${global.FSH4Util.VERSION}` }),
       el('button', { class: 'ay-cerrar', type: 'button', title: 'Cerrar', 'aria-label': 'Cerrar la ayuda', text: '×', onclick: () => abrir(false) })
     ]));
     const barra = el('div', { class: 'ay-pestanas', role: 'tablist' });
