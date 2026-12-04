@@ -971,6 +971,12 @@
       onclick: () => { ajustarAlAnalizador(); panel.classList.toggle('abierto'); }
     });
     const cuerpo = el('div', { class: 'gen-body' });
+    // Las pestañas solo se desplazan en vertical: si al arrastrar la barra se selecciona texto,
+    // el navegador podria correr el contenido de lado y dejarlo descolocado
+    cuerpo.addEventListener('scroll', (ev) => {
+      const t = ev.target;
+      if (t.classList && t.classList.contains('gen-pagina') && t.scrollLeft) t.scrollLeft = 0;
+    }, true);
     panel.appendChild(pestana);
     panel.appendChild(cuerpo);
     // Tornillos del frontal en las cuatro esquinas

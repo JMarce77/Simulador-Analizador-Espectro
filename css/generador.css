@@ -97,7 +97,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* clip: el frontal (placa SG-8, display, esquema) no se puede desplazar nunca, ni al
+     arrastrar seleccionando texto ni al enfocar un control */
   overflow: hidden;
+  overflow: clip;
   padding: 12px 18px 10px 20px;
   /* Frontal de grafito anodizado dentro de un marco de aluminio */
   background:
@@ -183,7 +186,14 @@
   display: none;
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  /* Hueco fijo para la barra: el texto no se recoloca al aparecer o desaparecer */
+  scrollbar-gutter: stable;
+  /* Al llegar al final, la rueda o el arrastre no pasan al resto del panel */
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  overflow-wrap: anywhere;
 }
 
 .gen-pagina.activa {
