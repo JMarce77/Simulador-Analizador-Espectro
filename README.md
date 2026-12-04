@@ -27,7 +27,7 @@ Qué es fiel al equipo real y qué es una aproximación se detalla en
 
 | Dónde | Cómo |
 |---|---|
-| Navegador del PC | Abrir `carcasa_fsh4.html` (Edge o Chrome). |
+| Navegador del PC | Abrir `app/carcasa_fsh4.html` (Edge o Chrome). |
 | Windows, como programa | Instalador generado con Electron: [docs/instalar-windows.md](docs/instalar-windows.md). |
 | Android o tableta | App web instalable (PWA), sin conexión: [docs/instalar-android.md](docs/instalar-android.md). |
 
@@ -37,19 +37,22 @@ los ajustes de fábrica.
 ## Estructura
 
 ```
-carcasa_fsh4.html     página del simulador (frontal y paneles)
-index.html            redirige al simulador (raíz del sitio publicado)
-manifest.webmanifest  app web instalable: nombre, iconos, pantalla completa
-sw.js                 service worker: uso sin conexión
-css/                  estilos del frontal, la pantalla, el generador y la ayuda
-js/                   módulos del simulador (ver abajo)
-icons/                iconos de la app
-escritorio/           proceso principal de la app de Windows (Electron)
-tests/                pruebas automáticas (tests/LEEME.md)
-docs/                 documentación y manual del fabricante (el PDF no va en git)
+app/                      la app web: lo único que se publica y se empaqueta
+  carcasa_fsh4.html       página del simulador (frontal y paneles)
+  index.html              redirige al simulador (raíz del sitio publicado)
+  manifest.webmanifest    app web instalable: nombre, iconos, pantalla completa
+  sw.js                   service worker: uso sin conexión
+  css/                    estilos del frontal, la pantalla, el generador y la ayuda
+  js/                     módulos del simulador (ver abajo)
+  icons/                  iconos de la app
+escritorio/               proceso principal de la app de Windows (Electron)
+tests/                    pruebas automáticas (tests/LEEME.md)
+docs/                     documentación y manual del fabricante (el PDF no va en git)
+.github/workflows/        publicación de app/ en GitHub Pages
+package.json              Electron, npm test y npm run dist
 ```
 
-Módulos de `js/` (cada uno expone un objeto `window.FSH4...`):
+Módulos de `app/js/` (cada uno expone un objeto `window.FSH4...`):
 
 | Fichero | Función |
 |---|---|
@@ -79,7 +82,7 @@ Microsoft Edge (se ejecutan sin ventana). Detalles en [tests/LEEME.md](tests/LEE
 ## Versión
 
 La versión aparece junto al título del panel de ayuda. Está en `package.json` y en
-`js/utilidades.js` (`VERSION`); las pruebas comprueban que coincidan.
+`app/js/utilidades.js` (`VERSION`); las pruebas comprueban que coincidan.
 
 ## Manual del fabricante
 

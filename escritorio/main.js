@@ -1,6 +1,6 @@
 /* Proceso principal de la app de escritorio (Electron) del simulador FSH4.
  *
- * Carga carcasa_fsh4.html desde los ficheros de la app (file://), sin barra de menús.
+ * Carga app/carcasa_fsh4.html desde los ficheros de la app (file://), sin barra de menús.
  * - F11 alterna pantalla completa; Ctrl+R recarga; Ctrl+Shift+I abre las herramientas de desarrollo.
  * - Los enlaces al manual (PDF con #page=N) se abren en una ventana propia con el visor de PDF.
  * - Los demás enlaces externos (http/https) se abren en el navegador del sistema.
@@ -14,8 +14,8 @@ const { app, BrowserWindow, shell, Menu } = require('electron');
 const { pathToFileURL, fileURLToPath } = require('url');
 
 const RAIZ = path.join(__dirname, '..');
-const PAGINA = path.join(RAIZ, 'carcasa_fsh4.html');
-const ICONO = path.join(RAIZ, 'icons', 'icono-512.png');
+const PAGINA = path.join(RAIZ, 'app', 'carcasa_fsh4.html');
+const ICONO = path.join(RAIZ, 'app', 'icons', 'icono-512.png');
 
 // Una sola instancia: al abrirla otra vez se trae la ventana existente al frente
 if (!app.requestSingleInstanceLock()) {

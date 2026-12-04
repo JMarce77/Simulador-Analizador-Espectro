@@ -6,7 +6,7 @@ npm test                                                            # lo mismo, 
 powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Abrir   # además abre la página de pruebas
 ```
 
-Necesita Microsoft Edge. El script monta una copia de `carcasa_fsh4.html` con los
+Necesita Microsoft Edge. El script monta una copia de `app/carcasa_fsh4.html` con los
 scripts de esta carpeta y la ejecuta sin ventana. Sale con código 0 si no hay fallos.
 
 - `pruebas.js`: el marco de pruebas (`prueba`, `pendiente`, `esperar`, `igual`, `cerca`, `entre`, `nota`, `fijarTiempo`).
@@ -46,4 +46,4 @@ queda en unos 3.5 ms (auditoría del 3/12/2026).
 
 ## Sesión guardada
 
-La pagina de pruebas define `window.FSH4_PRUEBAS = true`: asi el simulador no recupera la sesion guardada en el navegador ni guarda nada (`js/persistencia.js`). Las pruebas de persistencia usan un almacen en memoria (`FSH4Persistencia.usarAlmacen`).
+La pagina de pruebas define `window.FSH4_PRUEBAS = true`: asi el simulador no recupera la sesion guardada en el navegador ni guarda nada (`app/js/persistencia.js`). Las pruebas de persistencia usan un almacen en memoria (`FSH4Persistencia.usarAlmacen`).

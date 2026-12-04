@@ -22,7 +22,7 @@ En `dist\` quedan:
 
 `npm start` abre la app sin empaquetar (para probar cambios). Al cambiar el simulador hay que
 volver a ejecutar `npm run dist`; para distinguir las versiones, sube `version` en
-`package.json` y en `js/utilidades.js` (`VERSION`; las pruebas avisan si no coinciden).
+`package.json` y en `app/js/utilidades.js` (`VERSION`; las pruebas avisan si no coinciden).
 
 ## Uso
 

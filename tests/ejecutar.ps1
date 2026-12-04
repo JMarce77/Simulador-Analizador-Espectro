@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Abrir   (ademas abre la pagina en el navegador)
 #   powershell -ExecutionPolicy Bypass -File tests\ejecutar.ps1 -Perfil  (mide tiempos con tests\perfil.js)
 #
-# Monta una copia de carcasa_fsh4.html con los scripts de tests\ al final, la carga
+# Monta una copia de app\carcasa_fsh4.html con los scripts de tests\ al final, la carga
 # en Edge headless y lee el bloque <pre id="resultado">. Codigo de salida 0 si no hay
 # fallos (los fallos conocidos marcados como pendientes no cuentan) y 1 en otro caso.
 param([switch]$Abrir, [switch]$Perfil)
@@ -12,22 +12,23 @@ param([switch]$Abrir, [switch]$Perfil)
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 $dirTests = $PSScriptRoot
+$dirApp = Join-Path $raiz 'app'
 $trabajo = Join-Path $env:TEMP 'fsh4_pruebas'
 New-Item -ItemType Directory -Force -Path $trabajo | Out-Null
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
-$html = [System.IO.File]::ReadAllText((Join-Path $raiz 'carcasa_fsh4.html'), $utf8)
+$html = [System.IO.File]::ReadAllText((Join-Path $dirApp 'carcasa_fsh4.html'), $utf8)
 
-# Rutas relativas del simulador resueltas contra la carpeta del proyecto
-$urlRaiz = 'file:///' + (($raiz -replace '\\', '/') -replace ' ', '%20') + '/'
+# Rutas relativas del simulador resueltas contra la carpeta app\ (las pruebas, en ..\tests)
+$urlRaiz = 'file:///' + (($dirApp -replace '\\', '/') -replace ' ', '%20') + '/'
 $base = '<base href="' + $urlRaiz + '">'
 
 # Orden: marco, ayudas y despues cada fichero prueba_*.js
-$scripts = @('tests/pruebas.js', 'tests/ayudas.js')
+$scripts = @('../tests/pruebas.js', '../tests/ayudas.js')
 if ($Perfil) {
-  $scripts = @('tests/ayudas.js', 'tests/perfil.js')
+  $scripts = @('../tests/ayudas.js', '../tests/perfil.js')
 } else {
-  Get-ChildItem -Path $dirTests -Filter 'prueba_*.js' | Sort-Object Name | ForEach-Object { $scripts += 'tests/' + $_.Name }
+  Get-ChildItem -Path $dirTests -Filter 'prueba_*.js' | Sort-Object Name | ForEach-Object { $scripts += '../tests/' + $_.Name }
 }
 $etiquetas = ($scripts | ForEach-Object { '<script src="' + $_ + '"></script>' }) -join "`n"
 
@@ -78,8 +79,8 @@ if ($Abrir) { Start-Process $url }
 if ($Perfil) { exit 0 }
 
 # App instalable: sw.js debe guardar cada fichero que carga la pagina (si no, falla sin conexion)
-$original = [System.IO.File]::ReadAllText((Join-Path $raiz 'carcasa_fsh4.html'), $utf8)
-$sw = [System.IO.File]::ReadAllText((Join-Path $raiz 'sw.js'), $utf8)
+$original = [System.IO.File]::ReadAllText((Join-Path $dirApp 'carcasa_fsh4.html'), $utf8)
+$sw = [System.IO.File]::ReadAllText((Join-Path $dirApp 'sw.js'), $utf8)
 $enSw = [regex]::Matches($sw, "'\./([^']*)'") | ForEach-Object { $_.Groups[1].Value }
 $faltanSw = [regex]::Matches($original, '(?:src|href)="((?:css|js|icons)/[^"]+|manifest\.webmanifest)"') |
   ForEach-Object { $_.Groups[1].Value } | Where-Object { $enSw -notcontains $_ } | Sort-Object -Unique
@@ -87,7 +88,7 @@ if ($faltanSw) { Write-Host ('FALLO      sw.js no guarda: ' + ($faltanSw -join '
 else { Write-Host 'OK         sw.js guarda todos los ficheros de la pagina (uso sin conexion)' -ForegroundColor Green }
 
 # La version que muestra el simulador (FSH4Util.VERSION) coincide con la de package.json
-$util = [System.IO.File]::ReadAllText((Join-Path $raiz 'js\utilidades.js'), $utf8)
+$util = [System.IO.File]::ReadAllText((Join-Path $dirApp 'js\utilidades.js'), $utf8)
 $verUtil = [regex]::Match($util, "const VERSION = '([^']+)'").Groups[1].Value
 $verPkg = ([System.IO.File]::ReadAllText((Join-Path $raiz 'package.json'), $utf8) | ConvertFrom-Json).version
 $versionMal = $verUtil -ne $verPkg

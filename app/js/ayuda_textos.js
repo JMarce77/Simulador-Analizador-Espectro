@@ -12,7 +12,7 @@
 (function (global) {
   'use strict';
 
-  const PDF = 'docs/FSH_OperatingManual_en_FW3.60~1.pdf';
+  const PDF = '../docs/FSH_OperatingManual_en_FW3.60~1.pdf';
 
   const SECCIONES = {
     '3.2.2': ['Confirming and Cancelling Entries', 21],

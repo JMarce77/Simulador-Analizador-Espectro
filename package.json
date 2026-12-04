@@ -21,16 +21,16 @@
     "directories": { "output": "dist" },
     "files": [
       "escritorio/**",
-      "carcasa_fsh4.html",
-      "css/**",
-      "js/**",
-      "icons/**",
+      "app/carcasa_fsh4.html",
+      "app/css/**",
+      "app/js/**",
+      "app/icons/**",
       "docs/FSH_OperatingManual_en_FW3.60~1.pdf"
     ],
     "asar": true,
     "asarUnpack": ["docs/*.pdf"],
     "win": {
-      "icon": "icons/icono-512.png",
+      "icon": "app/icons/icono-512.png",
       "target": ["nsis", "portable"]
     },
     "nsis": {
