@@ -25,6 +25,9 @@ Es una página web sin dependencias: HTML, CSS y JavaScript, sin compilar y sin 
     resaltada), *con pistas* (solo el objetivo; las pistas se piden y quedan anotadas) y
     *examen* (sin ayudas, con cronómetro y corrección al entregar). De cada escenario se guarda
     el mejor resultado.
+  - **preguntas de comprobación**: al terminar cada escenario, 2 o 3 preguntas cortas (de
+    opciones o numéricas, con tolerancia) sobre lo que se ve en pantalla, con la explicación
+    y el apartado del manual. Los aciertos se anotan en el itinerario.
 - **Sesión:** se guarda entre usos.
 
 Qué es fiel al equipo real y qué es una aproximación se detalla en
@@ -76,6 +79,7 @@ Módulos de `app/js/` (cada uno expone un objeto `window.FSH4...`):
 | `generador.js` | Panel del generador de escenarios RF. |
 | `ayuda_textos.js`, `ayuda.js` | Textos de ayuda y panel de ayuda y práctica. |
 | `itinerario.js` | Itinerario de aprendizaje: niveles, modos guiado / pistas / examen y resultados. |
+| `preguntas.js` | Preguntas de comprobación de cada escenario y su corrección. |
 | `persistencia.js` | Guardar y recuperar la sesión (localStorage). |
 
 ## Pruebas

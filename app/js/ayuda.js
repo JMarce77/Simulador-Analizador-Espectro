@@ -258,6 +258,7 @@
     n.escenarios.forEach((id) => {
       const hecho = I.superado(id);
       const r = I.resultado(id);
+      const q = I.resultadoPreguntas ? I.resultadoPreguntas(id) : null;
       const esActual = id === p.info.id;
       lista.appendChild(el('li', { 'data-k': `esc-${id}`, class: `${hecho ? `hecho modo-${r.modo}` : ''}${esActual ? ' actual' : ''}`.trim() }, [
         el('button', {
@@ -266,7 +267,8 @@
         }, [
           el('span', { class: 'ay-check', 'aria-hidden': 'true', text: hecho ? '✓' : esActual ? '▶' : '' }),
           el('span', { class: 'ay-itin-nombre', text: nombres[id] || id }),
-          r ? el('span', { class: 'ay-itin-marca', title: 'Mejor resultado', text: textoResultado(r) }) : null
+          r ? el('span', { class: 'ay-itin-marca', title: 'Mejor resultado', text: textoResultado(r) }) : null,
+          q ? el('span', { class: `ay-itin-preg${q.aciertos === q.total ? ' todas' : ''}`, title: 'Preguntas de comprobación acertadas', text: `? ${q.aciertos}/${q.total}` }) : null
         ])
       ]));
     });
@@ -331,6 +333,92 @@
       return el('p', { class: 'ay-itin-ok', text: `${ahora} Mejor resultado: ${textoResultado(e.resultado)}. Cuenta para el nivel ${e.nivel + 1} del itinerario.` });
     }
     return null;
+  }
+
+  // ---------- Preguntas de comprobación (al terminar un escenario) ----------
+  // respuestas: { idEscenario: { índice: { texto, correcta } } } de la vuelta en curso
+  const respuestas = {};
+
+  function responder(id, i, valor) {
+    const Q = global.FSH4Preguntas;
+    const r = Q && Q.corregir(id, i, valor);
+    if (!r || !r.valida) return false;
+    const resp = respuestas[id] || (respuestas[id] = {});
+    if (resp[i]) return true;
+    resp[i] = { texto: String(valor), correcta: r.correcta };
+    const total = Q.preguntas(id).length;
+    const hechas = Object.keys(resp).length;
+    if (hechas === total && global.FSH4Itinerario) {
+      global.FSH4Itinerario.registrarPreguntas(id, Object.keys(resp).filter((k) => resp[k].correcta).length, total);
+    }
+    return true;
+  }
+
+  function pintarPreguntas(cuerpo, id) {
+    const Q = global.FSH4Preguntas;
+    const lista = Q ? Q.preguntas(id) : [];
+    if (!lista.length) return;
+    const resp = respuestas[id] || {};
+    const hechas = lista.filter((q) => resp[q.indice]).length;
+    const aciertos = lista.filter((q) => resp[q.indice] && resp[q.indice].correcta).length;
+    const I = global.FSH4Itinerario;
+    const mejor = I && I.resultadoPreguntas ? I.resultadoPreguntas(id) : null;
+
+    cuerpo.appendChild(el('section', { class: 'ay-tarjeta ay-preguntas-cab', 'data-k': 'preg-cab' }, [
+      el('h4', { text: 'Comprueba lo que has visto' }),
+      el('p', { text: hechas < lista.length
+        ? `${lista.length} preguntas cortas sobre este escenario. Mira la pantalla del analizador para responder.`
+        : `Has acertado ${aciertos} de ${lista.length}.${aciertos === lista.length ? ' ¡Perfecto!' : ' Lee las explicaciones de las falladas.'}` }),
+      mejor ? el('p', { class: 'ay-nota', text: `Mejor resultado guardado: ${mejor.aciertos} de ${mejor.total}.` }) : null
+    ]));
+
+    lista.forEach((q) => {
+      const r = resp[q.indice];
+      const id2 = `preg-${id}-${q.indice}`;
+      const hijos = [el('p', { class: 'ay-preg-texto' }, [el('b', { text: `${q.indice + 1}. ` }), q.t])];
+      if (q.tipo === 'opciones') {
+        const ops = el('div', { class: 'ay-preg-opciones', role: 'group', 'aria-label': `Pregunta ${q.indice + 1}` });
+        q.o.forEach((texto, j) => {
+          let clase = 'ay-preg-op';
+          if (r) {
+            if (j === q.c) clase += ' correcta';
+            else if (String(j) === r.texto) clase += ' elegida';
+          }
+          const attrs = { type: 'button', class: clase, 'data-op': String(j), text: texto,
+            onclick: () => { if (responder(id, q.indice, j)) { firma = ''; actualizar(); } } };
+          if (r) attrs.disabled = 'disabled';
+          ops.appendChild(el('button', attrs));
+        });
+        hijos.push(ops);
+      } else {
+        const caja = el('input', { class: 'ay-preg-num', type: 'text', inputmode: 'decimal', autocomplete: 'off', id: id2, 'aria-label': `Respuesta a la pregunta ${q.indice + 1}${q.u ? ` (${q.u})` : ''}` });
+        const aviso = el('span', { class: 'ay-nota ay-preg-aviso', 'aria-live': 'polite' });
+        const enviar = () => {
+          if (responder(id, q.indice, caja.value)) { firma = ''; actualizar(); }
+          else aviso.textContent = 'Escribe un número (puedes usar coma decimal).';
+        };
+        caja.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') enviar(); });
+        if (r) { caja.value = r.texto; caja.setAttribute('value', r.texto); caja.disabled = true; }
+        const fila = [caja, q.u ? el('span', { class: 'ay-preg-unidad', text: q.u }) : null];
+        if (!r) fila.push(el('button', { type: 'button', class: 'ay-btn', 'data-ay': 'responder', text: 'Comprobar', onclick: enviar }));
+        hijos.push(el('div', { class: 'ay-preg-fila' }, fila), r ? null : aviso);
+      }
+      if (r) {
+        hijos.push(el('div', { class: `ay-preg-resultado ${r.correcta ? 'bien' : 'mal'}` }, [
+          el('b', { text: r.correcta ? '✓ Correcto. ' : `✗ No. La respuesta es ${Q.respuestaCorrecta(id, q.indice)}. ` }),
+          q.e
+        ]));
+        if (q.s && T().SECCIONES[q.s]) hijos.push(el('div', { class: 'ay-pie' }, [enlaceManual(q.s)]));
+      }
+      cuerpo.appendChild(el('section', { class: `ay-tarjeta ay-pregunta${r ? (r.correcta ? ' bien' : ' mal') : ''}`, 'data-k': id2 }, hijos));
+    });
+
+    if (hechas === lista.length) {
+      cuerpo.appendChild(el('div', { class: 'ay-botones', 'data-k': 'preg-repetir' }, [
+        el('button', { type: 'button', class: 'ay-btn', 'data-ay': 'repetir-preguntas', text: 'Repetir preguntas',
+          onclick: () => { delete respuestas[id]; firma = ''; actualizar(); } })
+      ]));
+    }
   }
 
   function pintarPractica(cuerpo, ctx) {
@@ -416,6 +504,7 @@
     cuerpo.appendChild(tarjeta('ay-ok', '¡Analizador configurado!', p.info.comoVerlo, null));
     const aviso = avisoItinerario();
     if (aviso) cuerpo.appendChild(aviso);
+    pintarPreguntas(cuerpo, p.info.id);
   }
 
   function pintarGuiado(cuerpo, p, gen) {
@@ -544,6 +633,7 @@
     cuerpo.appendChild(el('div', { class: 'ay-botones' }, [
       el('button', { class: 'ay-btn', type: 'button', 'data-ay': 'repetir-examen', text: 'Repetir examen', onclick: () => { I.reintentar(); firma = ''; actualizar(); } })
     ]));
+    if (r.aprobado) pintarPreguntas(cuerpo, p.info.id);
   }
 
   // ---------- Pintado incremental ----------
@@ -658,7 +748,7 @@
     const f = JSON.stringify([pestana, busqueda, resaltar, ctx.encendido, ctx.modo, ctx.menu, ctx.tituloMenu,
       ctx.softkeys.map((s) => s.etiqueta + (s.activa ? '*' : '')), ctx.desplegable && ctx.desplegable.titulo, ctx.campo,
       p && p.info.id, p && p.pasos.map((x) => x.hecho), nivelVisto,
-      p && global.FSH4Itinerario ? global.FSH4Itinerario.firma() : '']);
+      p && global.FSH4Itinerario ? global.FSH4Itinerario.firma() : '', p && respuestas[p.info.id]]);
     if (f !== firma) {
       firma = f;
       pintar(ctx);

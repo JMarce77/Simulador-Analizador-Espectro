@@ -79,6 +79,8 @@
 
   // superados: { idEscenario: { fecha, modo, pistas, segundos } } (el mejor resultado)
   let superados = {};
+  // preguntas: { idEscenario: { aciertos, total, fecha } } (el mejor resultado de las preguntas de comprobación)
+  let preguntas = {};
   let modo = 'guiado';
 
   function depurarResultado(v) {
@@ -94,17 +96,24 @@
 
   function cargar() {
     superados = {};
+    preguntas = {};
     modo = 'guiado';
     try {
       const d = JSON.parse((almacen && almacen.getItem(CLAVE)) || '{}');
       if (d && d.superados && typeof d.superados === 'object') {
         Object.keys(d.superados).forEach((k) => { const r = depurarResultado(d.superados[k]); if (r) superados[k] = r; });
       }
+      if (d && d.preguntas && typeof d.preguntas === 'object') {
+        Object.keys(d.preguntas).forEach((k) => {
+          const r = d.preguntas[k];
+          if (r && Number.isInteger(r.aciertos) && Number.isInteger(r.total) && r.total > 0) preguntas[k] = { aciertos: r.aciertos, total: r.total, fecha: String(r.fecha || '') };
+        });
+      }
       if (d && MODOS.indexOf(d.modo) >= 0) modo = d.modo;
-    } catch (err) { superados = {}; }
+    } catch (err) { superados = {}; preguntas = {}; }
   }
   function guardar() {
-    try { if (almacen) almacen.setItem(CLAVE, JSON.stringify({ version: 2, modo, superados })); } catch (err) { /* sin espacio: el progreso dura la sesión */ }
+    try { if (almacen) almacen.setItem(CLAVE, JSON.stringify({ version: 2, modo, superados, preguntas })); } catch (err) { /* sin espacio: el progreso dura la sesión */ }
   }
 
   // ---------- Consultas ----------
@@ -265,15 +274,26 @@
     };
   }
 
+  // Preguntas de comprobación: se guarda el mejor número de aciertos
+  function registrarPreguntas(id, aciertos, total) {
+    if (!id || !Number.isInteger(aciertos) || !Number.isInteger(total) || total <= 0) return;
+    const viejo = preguntas[id];
+    if (viejo && viejo.total === total && viejo.aciertos >= aciertos) return;
+    preguntas[id] = { aciertos, total, fecha: new Date().toISOString() };
+    guardar();
+  }
+  function resultadoPreguntas(id) { return preguntas[id] ? Object.assign({}, preguntas[id]) : null; }
+
   function reiniciar() {
     superados = {};
+    preguntas = {};
     intento.registrado = false;
     guardar();
   }
 
   // Cambia con cualquier avance (para que la ayuda sepa cuándo volver a pintar)
   function firma() {
-    return JSON.stringify([superados, modo, intento.id, intento.ayudado, intento.registrado, intento.reveladas,
+    return JSON.stringify([superados, preguntas, modo, intento.id, intento.ayudado, intento.registrado, intento.reveladas,
       !!intento.inicio, !!intento.entrega, intento.trampa]);
   }
 
@@ -289,6 +309,8 @@
     nivelRecomendado,
     superado,
     resultado,
+    registrarPreguntas,
+    resultadoPreguntas,
     resumen,
     modo: () => modo,
     fijarModo,
