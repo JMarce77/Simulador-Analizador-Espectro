@@ -2186,14 +2186,11 @@
   }
 
   // Al abrir la pagina el equipo esta apagado, como uno real sobre la mesa: hay que pulsar
-  // POWER. Ese primer encendido conserva la sesion recuperada en lugar de volver a los
-  // valores de arranque.
-  let conservarAlEncender = false;
+  // POWER, y al encenderlo arranca con la configuracion de fabrica.
   function apagarAlCargar() {
     if (!global.FSH4Estado) return;
     limpiarBuffer();
     campoAbierto = false;
-    conservarAlEncender = true;
     global.FSH4Estado.actualizar({ encendido: false, subdesplegable: null });
     refrescarPantalla();
   }
@@ -2202,13 +2199,6 @@
     if (!global.FSH4Estado) return;
     const estado = global.FSH4Estado.obtener();
     const nuevoEstado = !(estado.encendido !== false);
-    if (nuevoEstado && conservarAlEncender) {
-      conservarAlEncender = false;
-      global.FSH4Estado.actualizar({ encendido: true, subdesplegable: null, estadoBarridoTexto: '' });
-      aplicarMenu(menuRaiz(global.FSH4Estado.obtener()));
-      return;
-    }
-    conservarAlEncender = false;
     if (!nuevoEstado) {
       limpiarBuffer();
       campoAbierto = false;
@@ -2218,6 +2208,11 @@
       });
       refrescarPantalla();
     } else {
+      // Configuracion de fabrica: todo vuelve al estado por defecto (los datasets
+      // guardados se conservan, como en la memoria del equipo)
+      global.FSH4Estado.restablecer();
+      limpiarBuffer();
+      campoAbierto = false;
       global.FSH4Estado.actualizar({
         encendido: true,
         modo: 'SPECTRUM',

@@ -1772,6 +1772,8 @@
       S().reiniciarCadenaRx();
       registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar();
     },
+    // Al abrir la pagina el generador arranca con la salida de RF apagada
+    apagarSalidaRf: () => { S().fijarSalidaRf(false); refrescarAnalizador(); pintar(); },
     // Ficheros de escenario (JSON)
     exportarEscenario,
     importarEscenario: (d) => { const r = importarYAvisar(d); pintar(); return r; },

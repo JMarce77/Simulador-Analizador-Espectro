@@ -24,17 +24,24 @@
     esperar(!E().autoTiempoBarrido, 'queda en manual');
   });
 
-  prueba('Al cargar arranca apagado; el primer POWER conserva la sesion y los siguientes vuelven al arranque', () => {
-    window.FSH4Estado.actualizar({ frecuenciaCentroGhz: 0.9 });
+  prueba('Al cargar arrancan apagados el analizador y la RF del generador; POWER enciende con la configuracion de fabrica', () => {
+    window.FSH4Estado.actualizar({ frecuenciaCentroGhz: 0.9, preamp: true, impedanciaOhm: 75, funcDemod: 'FM' });
     window.FSH4Menus.apagarAlCargar();
+    window.FSH4Generador.apagarSalidaRf();
     igual(E().encendido, false, 'apagado al cargar');
     esperar(document.getElementById('fsh4-display').classList.contains('powered-off'), 'pantalla apagada');
+    igual(window.FSH4Senal.salidaRf(), false, 'generador en RF OFF');
     window.FSH4Menus.alternarEncendido();          // POWER
     igual(E().encendido, true, 'encendido');
-    igual(E().frecuenciaCentroGhz, 0.9, 'conserva la sesion recuperada');
+    igual(E().modo, 'SPECTRUM', 'modo Spectrum');
+    igual(E().frecuenciaCentroGhz, 1.8, 'centro de fabrica');
+    igual(E().spanMhz, 100, 'span de fabrica');
+    esperar(!E().preamp && E().impedanciaOhm === 50 && E().funcDemod === '', 'el resto de ajustes vuelve al valor por defecto');
     window.FSH4Menus.alternarEncendido();          // apagar
+    window.FSH4Estado.actualizar({ frecuenciaCentroGhz: 0.9 });
     window.FSH4Menus.alternarEncendido();          // encender de nuevo
-    igual(E().frecuenciaCentroGhz, 1.8, 'un encendido normal vuelve a los valores de arranque');
+    igual(E().frecuenciaCentroGhz, 1.8, 'cada encendido vuelve a la configuracion de fabrica');
+    window.FSH4Senal.fijarSalidaRf(true);
   });
 
   prueba('Manual SWP Time: aviso cuando el valor se ajusta al limite (ENTER = ns)', () => {
