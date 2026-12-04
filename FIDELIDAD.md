@@ -194,3 +194,28 @@ Cómo se usan las cifras:
   nivel ni el ancho de banda de audio: son estimaciones.
 - **Escenario «Walkie-talkie PMR446 en FM»** en Medidas guiadas: rayas de Bessel, demodulación FM y nulo
   de la portadora al poner la desviación en 2.405 kHz.
+
+## Carta de Smith (manual 9.5.1.1)
+
+- **Disponibilidad**: MEAS > Format > Smith Chart, solo en medidas vectoriales de reflexión (S11 o
+  S22). En transmisión o en modo escalar no se ofrece. Si se pasa a transmisión con la carta en
+  pantalla, el formato vuelve a Magnitude.
+- **Marcadores**: los de la tecla MARKER (hasta 6, normales y delta). Se mueven con la rueda, los
+  cursores o la frecuencia tecleada, y MKR Peak/Minimum buscan sobre |Γ|. La lista encima de la
+  carta da la frecuencia (Δf en los delta) y el valor en el formato elegido.
+- **Marker Mode** (MARKER, softkey 6, en lugar de Marker Function):
+  - dB Mag + Phase, Lin Mag + Phase (en %), Real + Imag;
+  - R + jX y G + jB, con la parte imaginaria convertida en inductancia o capacidad a la
+    frecuencia del marcador;
+  - (R + jX)/Z0 y (G + jB)/Z0.
+  - Por defecto, R + jX.
+- **Ref Impedance** (en Marker Mode): de 1 mΩ a 10 kΩ, con la tecla (m) para mΩ. Es el centro de la
+  carta: la traza y los marcadores se recalculan como Γ' = (Z − Zref)/(Z + Zref), con Z medida en el
+  sistema de 50 Ω del equipo.
+- **Zoom** (TRACE, softkey 2, en lugar de Detector):
+  - Zoom Factor 2x, 4x u 8x; Move X y Move Y de −50 % a +50 % desde el centro (+50 % es el borde
+    derecho o inferior);
+  - Zoom Active activa o desactiva el zoom.
+  - Mientras se ajusta, un rectángulo rojo marca la zona que se ampliará.
+- **Simplificaciones**: no hay doble traza en la carta. Los rótulos de la cuadrícula solo marcan la
+  resistencia normalizada.

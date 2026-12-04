@@ -85,7 +85,7 @@
 
   const DEF_CFG = {
     SPECTRUM: {},
-    NA: { medida: 'Vector', resultado: 'S21', formato: 'Magnitude', calibrado: false, calMetodo: '', calInicioHz: 0, calFinHz: 0, textosS: false, tgAttDb: 0, tgPotencia: 'High', medBw: '10 kHz', trazaSel: 1, vswrTop: 6, rhoTop: 1, gdTop: 100, elTop: 50 },
+    NA: { medida: 'Vector', resultado: 'S21', formato: 'Magnitude', calibrado: false, calMetodo: '', calInicioHz: 0, calFinHz: 0, textosS: false, tgAttDb: 0, tgPotencia: 'High', medBw: '10 kHz', trazaSel: 1, vswrTop: 6, rhoTop: 1, gdTop: 100, elTop: 50, smithMkr: 'R + jX', zRefOhm: 50, zoomFactor: '2x', zoomX: 0, zoomY: 0, zoomOn: false },
     DTF: { submodo: 'DTF', formato: 'Magnitude', cable: 'LCF12-50J', longitudM: 40, calibrado: false, calGuardada: false, umbralDb: -30, usrFreqMhz: 1000, usrVel: 0.85, usrPerd: 10, vswrTop: 2, rhoTop: 0.5, tgAttDb: 0, tgPotencia: 'High' },
     PM: { unidad: 'dBm', refDbm: 0, offsetDb: 0, tiempoMs: 100, cero: false, rfAtt: 'Auto', freqModo: 'Frequency' },
     RX: { submodo: 'Fixed', rbw: '120 kHz', detector: 'Peak', tiempoMs: 100, inicioMhz: 2080, finMhz: 2120, pasoMhz: 1, isotropica: false },
@@ -403,44 +403,197 @@
     });
   }
 
+  // ---------- Carta de Smith (manual 9.5.1.1) ----------
+  // Formatos de marcador de la carta de Smith (MARKER > Marker Mode)
+  const FORMATOS_MKR_SMITH = ['dB Mag + Phase', 'Lin Mag + Phase', 'Real + Imag', 'R + jX', 'G + jB', '(R + jX)/Z0', '(G + jB)/Z0'];
+  const ZOOMS_SMITH = ['2x', '4x', '8x'];
+
+  // Impedancia de referencia: el punto de adaptacion del centro de la carta (1 mΩ a 10 kΩ)
+  function zRef(cfg) {
+    const z = Number(cfg.zRefOhm);
+    return z > 0 ? z : 50;
+  }
+  function formatoMkrSmith(cfg) {
+    return FORMATOS_MKR_SMITH.indexOf(cfg.smithMkr) >= 0 ? cfg.smithMkr : 'R + jX';
+  }
+
+  // El FSH mide el coeficiente de reflexion en su sistema de 50 Ω: Z = 50·(1+Γ)/(1-Γ)
+  function impedanciaDeGamma(c) {
+    const den = (1 - c.re) * (1 - c.re) + c.im * c.im;
+    if (den < 1e-12) return { re: 1e12, im: 0 };
+    return { re: 50 * (1 - c.re * c.re - c.im * c.im) / den, im: 50 * 2 * c.im / den };
+  }
+  // Γ referido a otra impedancia de referencia: (Z - Zref) / (Z + Zref)
+  function gammaRef(c, z0) {
+    if (z0 === 50) return c;
+    const z = impedanciaDeGamma(c);
+    const nr = z.re - z0;
+    const dr = z.re + z0;
+    const d = dr * dr + z.im * z.im;
+    return { re: (nr * dr + z.im * z.im) / d, im: (z.im * dr - nr * z.im) / d };
+  }
+  function inverso(c) {
+    const d = c.re * c.re + c.im * c.im;
+    return d > 0 ? { re: c.re / d, im: -c.im / d } : { re: 1e12, im: 0 };
+  }
+
+  // Numero con prefijo SI (p, n, µ, m, k, M) y unidad
+  function conPrefijo(v, unidad, dec) {
+    const a = Math.abs(v);
+    const pref = [[1e6, 'M'], [1e3, 'k'], [1, ''], [1e-3, 'm'], [1e-6, 'µ'], [1e-9, 'n'], [1e-12, 'p'], [1e-15, 'f']];
+    const p = pref.find((x) => a >= x[0] * 0.9995) || pref[pref.length - 1];
+    return `${(v / p[0]).toFixed(dec === undefined ? 2 : dec)} ${p[1]}${unidad}`;
+  }
+  function complejoTxt(re, im, fmt) {
+    return `${fmt(re)} ${im < 0 ? '-' : '+'} j${fmt(Math.abs(im))}`;
+  }
+
+  // Texto del marcador en la carta de Smith segun el Marker Mode
+  function valorMkrSmith(cfg, c, fHz) {
+    const z0 = zRef(cfg);
+    const g = gammaRef(c, z0);
+    const w = 2 * Math.PI * fHz;
+    const angulo = `${(fase(g) * 180 / Math.PI).toFixed(2)}°`;
+    switch (formatoMkrSmith(cfg)) {
+      case 'dB Mag + Phase': return `${dbDeLin(modulo(g)).toFixed(2)} dB  ${angulo}`;
+      case 'Lin Mag + Phase': return `${(modulo(g) * 100).toFixed(2)} %  ${angulo}`;
+      case 'Real + Imag': return complejoTxt(g.re, g.im, (v) => v.toFixed(4));
+      case 'G + jB': {
+        // Parte imaginaria convertida en capacidad (B > 0) o inductancia (B < 0)
+        const y = inverso(impedanciaDeGamma(c));
+        const lc = y.im >= 0 ? conPrefijo(y.im / w, 'F') : conPrefijo(1 / (w * -y.im), 'H');
+        return `${complejoTxt(y.re, y.im, (v) => conPrefijo(v, 'S'))}  ${lc}`;
+      }
+      case '(R + jX)/Z0': {
+        const z = impedanciaDeGamma(c);
+        return complejoTxt(z.re / z0, z.im / z0, (v) => v.toFixed(3));
+      }
+      case '(G + jB)/Z0': {
+        const y = inverso(impedanciaDeGamma(c));
+        return complejoTxt(y.re * z0, y.im * z0, (v) => v.toFixed(3));
+      }
+      default: {
+        // R + jX: la reactancia se convierte en inductancia (X > 0) o capacidad (X < 0)
+        const z = impedanciaDeGamma(c);
+        const lc = z.im >= 0 ? conPrefijo(z.im / w, 'H') : conPrefijo(1 / (w * -z.im), 'F');
+        return `${complejoTxt(z.re, z.im, (v) => conPrefijo(v, 'Ω'))}  ${lc}`;
+      }
+    }
+  }
+
+  // Zoom (TRACE > Zoom): factor 2x/4x/8x; Move X/Y de -50 % a +50 % desde el centro de la carta
+  // (+50 % es el borde derecho o inferior). u y v son el centro de la ventana en el plano Γ.
+  function zoomSmith(cfg) {
+    const f = parseInt(cfg.zoomFactor, 10);
+    return {
+      factor: ZOOMS_SMITH.indexOf(`${f}x`) >= 0 ? f : 2,
+      u: acotar(Number(cfg.zoomX) || 0, -50, 50) / 50,
+      v: -acotar(Number(cfg.zoomY) || 0, -50, 50) / 50,
+      activo: !!cfg.zoomOn
+    };
+  }
+  function menuZoomAbierto() {
+    const Mn = global.FSH4Menus;
+    return !!(Mn && Mn.api && Mn.api.menuActual() === 'NA_ZOOM');
+  }
+
+  function marcadoresSmith(estado) {
+    return (Array.isArray(estado.marcadores) ? estado.marcadores : []).slice(0, 6);
+  }
+
+  // Traza de la carta como |Γ| en dB: la usan Peak/Minimum (tecla MKR) y la busqueda del marcador
+  function nivelesSmith(estado, sem, n) {
+    const z0 = zRef(cfgDe(estado, 'NA'));
+    return trazaNa(estado, n, sem).s.map((c) => dbDeLin(modulo(gammaRef(c, z0))));
+  }
+
+  // Lineas de la lista de marcadores: "M1: 2.14 GHz  48.0 Ω + j21.0 Ω  1.56 nH"; los delta
+  // indican la distancia en frecuencia al primer marcador normal
+  function lineasMkrSmith(estado, traza) {
+    const cfg = cfgDe(estado, 'NA');
+    const t = traza || trazaNa(estado, 631, semilla());
+    const marcs = marcadoresSmith(estado);
+    const ref = marcs.find((m) => m.tipo !== 'D');
+    const idx = (m) => acotar(Math.round(Number(m.indice) || 0), 0, 630);
+    return marcs.map((m) => {
+      const f = t.inicio + idx(m) * t.paso;
+      const freq = m.tipo === 'D' && ref ? `Δ${fmtFreqHz(f - (t.inicio + idx(ref) * t.paso))}` : fmtFreqHz(f);
+      return `${m.tipo === 'D' ? 'D' : 'M'}${m.id}: ${freq}  ${valorMkrSmith(cfg, t.s[idx(m)], f)}`;
+    });
+  }
+
   function dibujarSmith(ctx, g, estado) {
     const cfg = cfgDe(estado, 'NA');
+    const z0 = zRef(cfg);
+    const marcs = marcadoresSmith(estado);
+    const FILA = 9;
+    const altoLista = marcs.length ? marcs.length * FILA + 4 : 0;
+    const top = g.padTop + altoLista;
+    const alto = g.plotH - altoLista;
     const cx = g.padLeft + g.plotW / 2;
-    const cy = g.padTop + g.plotH / 2;
-    const R = Math.min(g.plotW, g.plotH) / 2 - 4;
+    const cy = top + alto / 2;
+    const R = Math.max(10, Math.min(g.plotW, alto) / 2 - 4);
+    const zm = zoomSmith(cfg);
+    const k = zm.activo ? zm.factor : 1;
+    const u0 = zm.activo ? zm.u : 0;
+    const v0 = zm.activo ? zm.v : 0;
+    const px = (re) => cx + (re - u0) * R * k;
+    const py = (im) => cy - (im - v0) * R * k;
+    const t = trazaNa(estado, 631, semilla());
+
     ctx.save();
+    // Con zoom, todo queda recortado al cuadrado de la carta
+    ctx.beginPath(); ctx.rect(cx - R - 3, cy - R - 3, 2 * R + 6, 2 * R + 6); ctx.clip();
     ctx.strokeStyle = '#3f5068';
     ctx.lineWidth = 0.6;
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.stroke();
-    // Circulos de resistencia constante
-    [0.2, 0.5, 1, 2, 5].forEach((rr) => {
-      const rad = R / (1 + rr);
-      ctx.beginPath(); ctx.arc(cx + R - rad, cy, rad, 0, 2 * Math.PI); ctx.stroke();
-    });
-    // Arcos de reactancia constante (recortados al circulo unidad)
+    const circulo = (re, im, rad) => { ctx.beginPath(); ctx.arc(px(re), py(im), rad * R * k, 0, 2 * Math.PI); ctx.stroke(); };
+    circulo(0, 0, 1);
+    ctx.beginPath(); ctx.moveTo(px(-1), py(0)); ctx.lineTo(px(1), py(0)); ctx.stroke();
+    // Circulos de resistencia constante y arcos de reactancia constante (normalizados a Z0)
+    [0.2, 0.5, 1, 2, 5].forEach((r) => circulo(r / (1 + r), 0, 1 / (1 + r)));
     ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.clip();
-    [0.2, 0.5, 1, 2, 5].forEach((xx) => {
-      const rad = R / xx;
-      ctx.beginPath(); ctx.arc(cx + R, cy - rad, rad, 0, 2 * Math.PI); ctx.stroke();
-      ctx.beginPath(); ctx.arc(cx + R, cy + rad, rad, 0, 2 * Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(px(0), py(0), R * k, 0, 2 * Math.PI); ctx.clip();
+    [0.2, 0.5, 1, 2, 5].forEach((x) => { circulo(1, 1 / x, 1 / x); circulo(1, -1 / x, 1 / x); });
+    ctx.restore();
+    // Rotulos de resistencia normalizada sobre el eje real
+    if (!zm.activo) {
+      [0.2, 0.5, 1, 2, 5].forEach((r) => texto(ctx, String(r), px((r - 1) / (r + 1)) + 1.5, py(0) - 4, { tam: 6, color: '#64748b' }));
+    }
+
+    // Traza
+    const pts = t.s.map((c) => {
+      const gr = gammaRef(c, z0);
+      return { x: px(acotar(gr.re, -1.2, 1.2)), y: py(acotar(gr.im, -1.2, 1.2)) };
     });
-    ctx.restore();
-    const t = trazaNa(estado, 401, semilla());
-    const pts = t.s.map((c) => ({ x: cx + acotar(c.re, -1.2, 1.2) * R, y: cy - acotar(c.im, -1.2, 1.2) * R }));
     G().dibujarLineaTraza(ctx, pts, '#fde047', 1.05, 1);
-    // Marcador en el centro del barrido: impedancia normalizada a 50 ohm
-    const c = t.s[200];
-    const den = (1 - c.re) * (1 - c.re) + c.im * c.im;
-    const zr = 50 * (1 - c.re * c.re - c.im * c.im) / den;
-    const zi = 50 * (2 * c.im) / den;
-    const p = pts[200];
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, 2 * Math.PI); ctx.fill();
-    texto(ctx, `M1: ${fmtFreqHz(t.inicio + 200 * t.paso)}  ${zr.toFixed(1)} ${zi >= 0 ? '+' : '-'} j${Math.abs(zi).toFixed(1)} Ω`, g.padLeft + 4, g.padTop + 8, { tam: 7.6 });
-    texto(ctx, nombreResultado(cfg), g.padLeft + g.plotW - 4, g.padTop + 8, { tam: 7.6, alin: 'right', color: '#94a3b8' });
+
+    // Marcadores sobre la traza (la frecuencia sale de su indice, como en Spectrum)
+    marcs.forEach((m) => {
+      const i = acotar(Math.round(Number(m.indice) || 0), 0, 630);
+      const p = pts[i];
+      const activo = m.id === estado.marcadorActivoId;
+      ctx.fillStyle = activo ? '#f87171' : '#38bdf8';
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - 3, p.y - 5); ctx.lineTo(p.x + 3, p.y - 5); ctx.closePath(); ctx.fill();
+      texto(ctx, `${m.tipo === 'D' ? 'D' : 'M'}${m.id}`, p.x, p.y - 9, { tam: 6.6, alin: 'center', color: ctx.fillStyle });
+    });
+
+    // Ventana del zoom mientras se ajusta (menu Zoom abierto y zoom aun sin activar)
+    if (!zm.activo && menuZoomAbierto()) {
+      const lado = 2 / zm.factor;
+      ctx.strokeStyle = '#f87171';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px(zm.u - lado / 2), py(zm.v + lado / 2), lado * R, lado * R);
+    }
     ctx.restore();
+
+    // Lista de marcadores encima de la carta, con el formato de Marker Mode
+    lineasMkrSmith(estado, t).forEach((l, n) => {
+      texto(ctx, l, g.padLeft + 4, g.padTop + 5 + n * FILA,
+        { tam: 7.4, color: marcs[n].id === estado.marcadorActivoId ? '#e6edf7' : '#cbd5e1' });
+    });
+    const extra = [z0 !== 50 ? `Z0 ${conPrefijo(z0, 'Ω', z0 >= 1 && z0 < 1000 ? 1 : 3)}` : '', zm.activo ? `Zoom ${zm.factor}x` : ''].filter(Boolean).join('  ');
+    texto(ctx, nombreResultado(cfg), g.padLeft + g.plotW - 4, top + 6, { tam: 7.6, alin: 'right', color: '#94a3b8' });
+    if (extra) texto(ctx, extra, g.padLeft + g.plotW - 4, top + 15, { tam: 7.2, alin: 'right', color: '#fbbf24' });
   }
 
   function dibujarMagFase(ctx, g, estado) {
@@ -1119,7 +1272,7 @@
       case 'NA': {
         const cfg = cfgDe(estado, 'NA');
         if (cfg.medida === 'Vector Voltmeter') return { clave: () => 'NA-vvm', dibujar: dibujarVoltimetro };
-        if (cfg.formato === 'Smith Chart') return { clave: () => 'NA-smith', dibujar: dibujarSmith };
+        if (cfg.formato === 'Smith Chart') return { clave: (e) => `NA-smith-${zRef(cfgDe(e, 'NA'))}`, dibujar: dibujarSmith, niveles: nivelesSmith };
         if (cfg.formato === 'Magnitude + Phase') return { clave: () => 'NA-magfase', dibujar: dibujarMagFase };
         return fuenteNa;
       }
@@ -1223,6 +1376,8 @@
     MODE: { titulo: 'Mode', softkeys: ['Spectrum', 'Network\nAnalyzer', 'DigMod\nAnalyzer', 'Distance\nto Fault', 'Power\nMeter', 'Receiver /\nInterf.'], activaIndice: 0 },
     MOD_AMPT: { titulo: 'Amplitude', softkeys: ['Ref', 'Range', 'Unit', 'Ref Pos', 'RF Att', 'TG\nSettings'], activaIndice: 0, parametroExt: 'modRef' },
     NA_MEAS: { titulo: 'Network Analyzer', softkeys: ['Meas\nMode', 'Calibration', 'Result\nDisplay', 'Format', 'Select\nTrace', 'Option'], activaIndice: 0 },
+    // TRACE > Zoom de la carta de Smith (manual 9.5.1.1)
+    NA_ZOOM: { titulo: 'Zoom', softkeys: ['Zoom\nFactor', 'Move X', 'Move Y', 'Zoom\nActive', '', ''], activaIndice: 0 },
     NA_BW: { titulo: 'Bandwidth', softkeys: ['Meas\nBW', '', '', '', '', ''], activaIndice: 0 },
     DTF_MEAS: { titulo: 'Distance to Fault', softkeys: ['Meas\nMode', 'Calibrate', 'Format', 'Cable\nConfig', 'Cable\nLength', 'View DTF\nList'], activaIndice: 0 },
     PM_MEAS: { titulo: 'Power Meter', softkeys: ['', 'Freq', 'Unit', 'Zero', '►Ref', 'Channel\nBW'], activaIndice: 1 },
@@ -1242,7 +1397,7 @@
     if (cfg.medida === 'Scalar') return esReflexion(cfg) ? ['Magnitude', 'VSWR', 'Reflection Coefficient', 'Cable Loss'] : ['Magnitude'];
     return esReflexion(cfg)
       ? ['Magnitude', 'Phase', 'Magnitude + Phase', 'VSWR', 'Reflection Coefficient', 'Smith Chart', 'Cable Loss', 'Group Delay', 'Electrical Length']
-      : ['Magnitude', 'Phase', 'Magnitude + Phase', 'Smith Chart', 'Group Delay', 'Electrical Length'];
+      : ['Magnitude', 'Phase', 'Magnitude + Phase', 'Group Delay', 'Electrical Length'];   // Smith: solo reflexion (manual 9.5.1)
   }
 
   function resultadosNa(cfg) {
@@ -1280,6 +1435,16 @@
   }
 
   const softkeys = {
+    NA_ZOOM: (idx, estado, api) => {
+      const cfg = cfgDe(estado, 'NA');
+      if (idx === 0) api.abrirSub('NA_ZFACT', 'Zoom Factor', opcionesMarcadas(ZOOMS_SMITH, `${zoomSmith(cfg).factor}x`), '');
+      else if (idx === 1) api.abrirCampo('naZoomX');
+      else if (idx === 2) api.abrirCampo('naZoomY');
+      else if (idx === 3) {
+        cfg.zoomOn = !cfg.zoomOn;
+        api.mensaje(cfg.zoomOn ? `Zoom ${zoomSmith(cfg).factor}x` : 'Zoom Off');
+      }
+    },
     MODE: (idx, estado, api) => {
       if (idx === 0) activar('SPECTRUM');
       else if (idx === 1) activar('NA');
@@ -1525,6 +1690,11 @@
       api.mensaje(`${sinMarca(op)} selected`);
     },
     NA_OPC: (op, sub, estado) => { cfgDe(estado, 'NA').textosS = sinMarca(op).indexOf('S-Parameters') >= 0; },
+    NA_ZFACT: (op, sub, estado) => { cfgDe(estado, 'NA').zoomFactor = sinMarca(op); },
+    NA_MKR_MODO: (op, sub, estado, api) => {
+      if (/^Ref Impedance/.test(op)) api.abrirCampo('naZref');
+      else cfgDe(estado, 'NA').smithMkr = sinMarca(op);
+    },
     NA_MEDBW: (op, sub, estado) => { cfgDe(estado, 'NA').medBw = sinMarca(op); refrescarTrazas(); },
     DTF_MODO: (op, sub, estado, api) => {
       const cfg = cfgDe(estado, 'DTF');
@@ -1633,6 +1803,14 @@
       etiqueta: 'TG Att:', min: 0, max: 40, paso: 1, pasoCursor: 10, dec: 0,
       leer: (e) => cfgEje(e).tgAttDb, escribir: (e, v) => { cfgEje(e).tgAttDb = v; }, fmt: (v) => `${v} dB`
     }),
+    // Impedancia de referencia de la carta de Smith: tecla (m) = mΩ, (µ) = µΩ (manual 9.5.1.1)
+    naZref: cfgParam('NA', 'zRefOhm', {
+      etiqueta: 'Ref Impedance:', min: 0.001, max: 10000, paso: 1, pasoCursor: 10, dec: 3,
+      conv: (v, unidad) => { const u = String(unidad || '').toUpperCase(); return u.includes('MHZ') ? v / 1e3 : u.includes('KHZ') ? v / 1e6 : v; },
+      fmt: (v) => `${v} Ω`
+    }),
+    naZoomX: cfgParam('NA', 'zoomX', { etiqueta: 'Move X:', min: -50, max: 50, paso: 1, pasoCursor: 10, dec: 0, fmt: (v) => `${v} %` }),
+    naZoomY: cfgParam('NA', 'zoomY', { etiqueta: 'Move Y:', min: -50, max: 50, paso: 1, pasoCursor: 10, dec: 0, fmt: (v) => `${v} %` }),
     dtfLongitud: cfgParam('DTF', 'longitudM', { etiqueta: 'Cable Length:', min: 3, max: 1500, paso: 1, pasoCursor: 10, dec: 1, fmt: (v) => `${v} m` }),
     dtfUmbral: cfgParam('DTF', 'umbralDb', { etiqueta: 'Threshold:', min: -80, max: 0, paso: 1, pasoCursor: 10, dec: 1, conv: aDb, fmt: (v) => `${v} dB` }),
     dtfUsrFreq: cfgParam('DTF', 'usrFreqMhz', { etiqueta: 'Frequency:', min: 1, max: 3600, paso: 10, pasoCursor: 100, dec: 3, conv: aMhz, fmt: (v) => `${v} MHz` }),
@@ -1646,9 +1824,29 @@
     rxPaso: cfgParam('RX', 'pasoMhz', { etiqueta: 'Scan Step:', min: 0.001, max: 1000, paso: 0.1, pasoCursor: 1, dec: 4, conv: aMhz, fmt: (v) => fmtFreqHz(v * 1e6) })
   };
 
+  // Con la carta de Smith, MARKER ofrece Marker Mode (en lugar de Marker Function) y TRACE ofrece
+  // Zoom (en lugar de Detector, que no se usa en el analizador de redes). Manual 9.5.1.1.
+  function sustitutoSoftkey(menu, idx, estado) {
+    if (modoDe(estado) !== 'NA') return null;
+    const cfg = cfgDe(estado, 'NA');
+    if (cfg.formato !== 'Smith Chart' || cfg.medida === 'Vector Voltmeter') return null;
+    if (menu === 'MARKER' && idx === 5) {
+      return {
+        etiqueta: 'Marker\nMode',
+        accion: (e, api) => {
+          const c = cfgDe(e, 'NA');
+          api.abrirSub('NA_MKR_MODO', 'Marker Mode',
+            opcionesMarcadas(FORMATOS_MKR_SMITH, formatoMkrSmith(c)).concat([`Ref Impedance: ${conPrefijo(zRef(c), 'Ω', 3)}`]), '');
+        }
+      };
+    }
+    if (menu === 'TRACE' && idx === 1) return { etiqueta: 'Zoom', accion: (e, api) => api.aplicarMenu('NA_ZOOM') };
+    return null;
+  }
+
   // ---------- Registro en menus.js ----------
   if (global.FSH4Menus && typeof global.FSH4Menus.extender === 'function') {
-    global.FSH4Menus.extender({ menus: menus, softkeys: softkeys, submenus: submenus, parametros: parametros });
+    global.FSH4Menus.extender({ menus: menus, softkeys: softkeys, submenus: submenus, parametros: parametros, sustituto: sustitutoSoftkey });
   }
 
   global.FSH4Modos = {
@@ -1667,6 +1865,11 @@
     ajustes: (estado) => ajustes(estado || E().obtener()),
     metricasDM: (estado) => metricasDM(estado || E().obtener()),
     lecturaPm: (estado) => lecturaPm(estado || E().obtener()),
+    // Carta de Smith: lista de marcadores, formato de un punto y conversiones (para pruebas)
+    lineasMkrSmith: (estado) => lineasMkrSmith(estado || E().obtener()),
+    valorMkrSmith: valorMkrSmith,
+    gammaRef: gammaRef,
+    FORMATOS_MKR_SMITH: FORMATOS_MKR_SMITH,
     listaDtf: (estado) => listaDtf(estado || E().obtener())
   };
 })(window);

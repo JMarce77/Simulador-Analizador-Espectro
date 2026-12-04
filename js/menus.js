@@ -657,7 +657,9 @@
   // ---------- Extensiones de los modos de medida (modos.js) ----------
   // Cada modo registra sus menus, la accion de cada softkey, sus desplegables y sus parametros
   // de entrada numerica. Si un menu, desplegable o parametro esta registrado aqui, tiene prioridad.
-  const ext = { softkeys: {}, submenus: {}, parametros: {} };
+  // sustituto(menu, idx, estado): un modo puede cambiar una softkey de un menu comun
+  // (p. ej. Marker Mode y Zoom con la carta de Smith); devuelve { etiqueta, accion } o null
+  const ext = { softkeys: {}, submenus: {}, parametros: {}, sustituto: null };
 
   function extender(def) {
     if (!def) return;
@@ -665,6 +667,11 @@
     if (def.softkeys) Object.assign(ext.softkeys, def.softkeys);
     if (def.submenus) Object.assign(ext.submenus, def.submenus);
     if (def.parametros) Object.assign(ext.parametros, def.parametros);
+    if (typeof def.sustituto === 'function') ext.sustituto = def.sustituto;
+  }
+
+  function sustitutoSoftkey(menu, idx, estado) {
+    return ext.sustituto && estado ? ext.sustituto(menu, idx, estado) : null;
   }
 
   function parametroExt(nombre) {
@@ -2310,6 +2317,17 @@
       return;
     }
 
+    const sust = sustitutoSoftkey(menuActualKey, idx, estado);
+    if (sust) {
+      if (estado.subdesplegable) global.FSH4Estado.actualizar({ subdesplegable: null });
+      campoAbierto = false;
+      limpiarBuffer();
+      sust.accion(global.FSH4Estado.obtener(), api);
+      refrescarPantalla();
+      if (global.FSH4Grafica) global.FSH4Grafica.renderizar();
+      return;
+    }
+
     const t = Array.isArray(def.teclas) ? def.teclas[idx] : null;
     if (!(t && t.conservaSub) && estado.subdesplegable) {
       global.FSH4Estado.actualizar({ subdesplegable: null });
@@ -2374,8 +2392,10 @@
     }
 
     const tabs = obtenerPestanasSoftkey();
+    const estadoMenu = global.FSH4Estado ? global.FSH4Estado.obtener() : null;
     tabs.forEach((tab, idx) => {
-      const texto = def.softkeys[idx] || '';
+      const sust = sustitutoSoftkey(nombreMenu, idx, estadoMenu);
+      const texto = (sust ? sust.etiqueta : def.softkeys[idx]) || '';
       tab.innerHTML = texto.replace('\n', '<br>');
     });
     actualizarPestanasActivas(def.activaIndice);
