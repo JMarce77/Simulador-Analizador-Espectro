@@ -7,7 +7,7 @@
   right: 0;
   height: 100vh;
   box-sizing: border-box;
-  width: 330px;
+  width: 390px;
   z-index: 50;
   transform: translateX(100%);
   transition: transform 0.25s ease;
