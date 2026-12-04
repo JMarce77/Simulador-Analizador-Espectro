@@ -689,6 +689,7 @@
     mensaje: (texto) => global.FSH4Estado.actualizar({ estadoBarridoTexto: texto }),
     marca: (v) => (v ? '[X]' : '[ ]'),
     parametroActual: () => parametroSeleccionado,
+    campoAbierto: () => campoAbierto,
     menuActual: () => menuActualKey,
     formatearFrecuenciaGhz: (v) => formatearFrecuenciaGhz(v),
     formatearFrecuenciaMhz: (v) => formatearFrecuenciaMhz(v),

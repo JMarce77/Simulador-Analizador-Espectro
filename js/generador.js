@@ -1787,6 +1787,12 @@
     // Guia paso a paso del escenario actual: [{ que, como, hecho }]
     guia: () => evaluarGuia(sugerenciaActual()),
     sugerenciaActual: () => sugerenciaActual(),
+    // Datos del escenario activo para el panel de Ayuda / Práctica
+    infoEscenario: () => {
+      const id = S().idEscenario();
+      const c = entradaCatalogo(id) || {};
+      return { id, nombre: c.nombre || S().escenario().nombre || id, categoria: c.categoria || '', descripcion: c.descripcion || '', comoVerlo: c.comoVerlo || '', haySugerencia: !!sugerenciaActual() };
+    },
     elegirObjetivo: (i) => { objetivoLibre = i; pintar(); },
     mostrarGuia: (v) => { guiaAbierta = v !== false; pintar(); },
     escenario: () => S().escenario(),
