@@ -21,6 +21,10 @@ Es una página web sin dependencias: HTML, CSS y JavaScript, sin compilar y sin 
   - **itinerario de aprendizaje**: los escenarios ordenados en 7 niveles, de lo básico a los
     retos. Un escenario se supera al completar sus pasos con las teclas (no con «Hazlo por
     mí»), y el progreso se guarda en el navegador.
+  - **tres modos de práctica**, con cada vez menos ayuda: *guiado* (todos los pasos y la tecla
+    resaltada), *con pistas* (solo el objetivo; las pistas se piden y quedan anotadas) y
+    *examen* (sin ayudas, con cronómetro y corrección al entregar). De cada escenario se guarda
+    el mejor resultado.
 - **Sesión:** se guarda entre usos.
 
 Qué es fiel al equipo real y qué es una aproximación se detalla en
@@ -71,7 +75,7 @@ Módulos de `app/js/` (cada uno expone un objeto `window.FSH4...`):
 | `demodulador.js`, `audio.js` | Demodulación AM/FM y sonido. |
 | `generador.js` | Panel del generador de escenarios RF. |
 | `ayuda_textos.js`, `ayuda.js` | Textos de ayuda y panel de ayuda y práctica. |
-| `itinerario.js` | Niveles del itinerario de aprendizaje y escenarios superados. |
+| `itinerario.js` | Itinerario de aprendizaje: niveles, modos guiado / pistas / examen y resultados. |
 | `persistencia.js` | Guardar y recuperar la sesión (localStorage). |
 
 ## Pruebas

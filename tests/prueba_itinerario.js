@@ -94,4 +94,87 @@
     esperar(/Cables y analizador de redes/.test(document.querySelector('#ay-panel .ay-itinerario').textContent), 'la flecha pasa al nivel siguiente');
     window.FSH4Ayuda.cerrar();
   });
+
+  prueba('Itinerario: el formato antiguo del progreso se lee como modo guiado', () => {
+    const datos = { 'fsh4-itinerario': JSON.stringify({ version: 1, superados: { 'gsm-tdma': '2026-01-01T00:00:00Z' } }) };
+    I().usarAlmacen({ getItem: (k) => (k in datos ? datos[k] : null), setItem: (k, v) => { datos[k] = v; }, removeItem: () => {} });
+    igual(I().resultado('gsm-tdma').modo, 'guiado', 'modo del resultado antiguo');
+    I().usarAlmacen(null);
+  });
+
+  prueba('Modo con pistas: los pasos se desvelan poco a poco y las pistas quedan anotadas', () => {
+    I().usarAlmacen(null);
+    I().fijarModo('pistas');
+    G().seleccionar('tdt-amplificador');
+    window.FSH4Ayuda.abrir('practica');
+    window.FSH4Ayuda.actualizar();
+    const total = G().guia().length;
+    const ocultos = () => document.querySelectorAll('#ay-panel .ay-pasos li.oculto').length;
+    const pendientes = G().guia().filter((p) => !p.hecho).length;
+    igual(ocultos(), pendientes, 'los pasos pendientes empiezan ocultos');
+    igual(document.querySelectorAll('.ay-resaltada').length, 0, 'sin tecla resaltada antes de pedir pistas');
+    igual(I().pista().nivel, 1, 'primera pista: qué ajustar');
+    window.FSH4Ayuda.actualizar();
+    igual(ocultos(), pendientes - 1, 'un paso desvelado');
+    igual(I().pista().nivel, 2, 'segunda pista: con qué teclas');
+    window.FSH4Ayuda.actualizar();
+    esperar(document.querySelectorAll('.ay-resaltada').length > 0, 'con las teclas desveladas se resalta la tecla');
+    hacerTdtConTeclas();
+    I().comprobar();
+    const r = I().resultado('tdt-amplificador');
+    esperar(r, 'superado con pistas (' + total + ' pasos)');
+    igual(r.modo, 'pistas', 'modo');
+    igual(r.pistas, 2, 'pistas anotadas');
+    window.FSH4Ayuda.cerrar();
+    I().usarAlmacen(null);
+  });
+
+  prueba('Modo examen: sin ayudas, se corrige al entregar y guarda el tiempo', () => {
+    I().usarAlmacen(null);
+    I().fijarModo('examen');
+    G().seleccionar('tdt-amplificador');
+    window.FSH4Ayuda.abrir('practica');
+    window.FSH4Ayuda.actualizar();
+    esperar(document.querySelector('#ay-panel [data-ay="empezar-examen"]'), 'botón para empezar');
+    esperar(!document.querySelector('#ay-panel .ay-pasos'), 'no se ven los pasos antes de entregar');
+    I().empezarExamen();
+    window.FSH4Ayuda.actualizar();
+    esperar(document.querySelector('#ay-panel .ay-crono'), 'cronómetro en marcha');
+    esperar(!document.querySelector('#ay-panel .ay-pasos'), 'ni durante el examen');
+    igual(document.querySelectorAll('.ay-resaltada').length, 0, 'sin teclas resaltadas');
+    const mal = I().entregarExamen();
+    esperar(!mal.aprobado && mal.hechos < mal.total, 'entregarlo sin hacer nada no aprueba');
+    esperar(!I().superado('tdt-amplificador'), 'y no cuenta');
+    window.FSH4Ayuda.actualizar();
+    esperar(document.querySelector('#ay-panel .ay-correccion li.fallo'), 'la corrección marca los fallos');
+    I().reintentar();
+    I().empezarExamen();
+    hacerTdtConTeclas();
+    const bien = I().entregarExamen();
+    esperar(bien.aprobado, 'aprobado con todos los ajustes: ' + bien.hechos + '/' + bien.total);
+    const r = I().resultado('tdt-amplificador');
+    igual(r.modo, 'examen', 'modo guardado');
+    esperar(Number.isFinite(r.segundos), 'tiempo guardado');
+    // Un resultado guiado posterior no rebaja el de examen
+    I().fijarModo('guiado');
+    A.tecla('btn-preset'); I().comprobar();
+    hacerTdtConTeclas(); I().comprobar();
+    igual(I().resultado('tdt-amplificador').modo, 'examen', 'se conserva el mejor resultado');
+    window.FSH4Ayuda.cerrar();
+    I().usarAlmacen(null);
+  });
+
+  prueba('Modo examen: usar «Configurar analizador» lo anula', () => {
+    I().usarAlmacen(null);
+    I().fijarModo('examen');
+    G().seleccionar('tdt-amplificador');
+    I().empezarExamen();
+    G().aplicarSugerencia();
+    A.tecla('btn-preset'); I().comprobar();
+    hacerTdtConTeclas();
+    const r = I().entregarExamen();
+    esperar(r.anulado && !r.aprobado, 'examen anulado');
+    esperar(!I().superado('tdt-amplificador'), 'no cuenta');
+    I().usarAlmacen(null);
+  });
 })();

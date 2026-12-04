@@ -257,14 +257,16 @@
     const lista = el('ol', { class: 'ay-itin-lista' });
     n.escenarios.forEach((id) => {
       const hecho = I.superado(id);
+      const r = I.resultado(id);
       const esActual = id === p.info.id;
-      lista.appendChild(el('li', { 'data-k': `esc-${id}`, class: `${hecho ? 'hecho' : ''}${esActual ? ' actual' : ''}`.trim() }, [
+      lista.appendChild(el('li', { 'data-k': `esc-${id}`, class: `${hecho ? `hecho modo-${r.modo}` : ''}${esActual ? ' actual' : ''}`.trim() }, [
         el('button', {
           type: 'button', class: 'ay-itin-esc', 'data-escenario': id, title: esActual ? 'Escenario activo' : 'Practicar este escenario',
           onclick: () => elegirEscenario(id)
         }, [
           el('span', { class: 'ay-check', 'aria-hidden': 'true', text: hecho ? '✓' : esActual ? '▶' : '' }),
-          el('span', { text: nombres[id] || id })
+          el('span', { class: 'ay-itin-nombre', text: nombres[id] || id }),
+          r ? el('span', { class: 'ay-itin-marca', title: 'Mejor resultado', text: textoResultado(r) }) : null
         ])
       ]));
     });
@@ -302,6 +304,18 @@
     ]);
   }
 
+  function textoModo(modo, pistas, segundos) {
+    if (modo === 'examen') return segundos != null ? `en examen (${fmtTiempo(segundos)})` : 'en examen';
+    if (modo === 'pistas') return pistas ? `con ${pistas} pista${pistas > 1 ? 's' : ''}` : 'con pistas, sin pedir ninguna';
+    return 'en modo guiado';
+  }
+  function textoResultado(r) {
+    if (!r) return '';
+    if (r.modo === 'examen') return `examen${r.segundos != null ? ` en ${fmtTiempo(r.segundos)}` : ''}`;
+    if (r.modo === 'pistas') return r.pistas ? `${r.pistas} pista${r.pistas > 1 ? 's' : ''}` : 'sin pistas';
+    return 'guiado';
+  }
+
   // Cómo ha quedado el escenario activo en el itinerario
   function avisoItinerario() {
     const I = global.FSH4Itinerario;
@@ -313,7 +327,8 @@
         'El analizador lo ha configurado «Hazlo por mí». Para superar el escenario, pulsa PRESET y repite los pasos con las teclas.', null);
     }
     if (e.superado) {
-      return el('p', { class: 'ay-itin-ok', text: `${e.recienSuperado ? '¡Escenario superado!' : 'Escenario ya superado.'} Cuenta para el nivel ${e.nivel + 1} del itinerario.` });
+      const ahora = e.recienSuperado ? `¡Escenario superado ${textoModo(e.modo, e.pistas, e.examen.entrega && e.examen.entrega.segundos)}!` : 'Escenario ya superado.';
+      return el('p', { class: 'ay-itin-ok', text: `${ahora} Mejor resultado: ${textoResultado(e.resultado)}. Cuenta para el nivel ${e.nivel + 1} del itinerario.` });
     }
     return null;
   }
@@ -350,13 +365,61 @@
       cuerpo.appendChild(tarjeta('ay-ahora', 'Cómo verlo', p.info.comoVerlo || 'Este escenario no tiene pasos guiados: configura el analizador libremente.', null));
       return;
     }
+    const I = global.FSH4Itinerario;
+    const modoP = I ? I.modo() : 'guiado';
+    if (I) cuerpo.appendChild(selectorModo(I, modoP));
+    if (!ctx.encendido) cuerpo.appendChild(tarjeta('ay-aviso', 'Primero, enciende el analizador', 'Pulsa la tecla POWER.', '3.3'));
+    if (modoP === 'pistas') pintarPistas(cuerpo, p, gen, I);
+    else if (modoP === 'examen') pintarExamen(cuerpo, p, ctx, I);
+    else pintarGuiado(cuerpo, p, gen);
+  }
+
+  // ---------- Modos de práctica: guiado, con pistas y examen ----------
+  const DESCRIPCION_MODO = {
+    guiado: 'Todos los pasos a la vista y la tecla que toca, resaltada.',
+    pistas: 'Solo el objetivo. Si te atascas, pide una pista: primero dice qué ajustar y después con qué teclas.',
+    examen: 'Sin ayudas y con cronómetro. Cuando creas que está listo, entrégalo y se corrige paso a paso.'
+  };
+
+  function selectorModo(I, m) {
+    const botones = [['guiado', 'Guiado'], ['pistas', 'Con pistas'], ['examen', 'Examen']].map(([k, t]) => el('button', {
+      type: 'button', class: `ay-modo-btn${k === m ? ' activo' : ''}`, role: 'radio', 'aria-checked': String(k === m), 'data-modo': k, text: t,
+      onclick: () => { I.fijarModo(k); firma = ''; actualizar(); }
+    }));
+    return el('div', { class: 'ay-modos', 'data-k': 'modos' }, [
+      el('div', { class: 'ay-modos-botones', role: 'radiogroup', 'aria-label': 'Modo de práctica' }, botones),
+      el('p', { class: 'ay-nota', text: DESCRIPCION_MODO[m] })
+    ]);
+  }
+
+  function fmtTiempo(s) {
+    const t = Math.max(0, Math.round(s || 0));
+    return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+  }
+
+  function barraProgreso(p) {
     const pct = Math.round((100 * p.hechos) / p.pasos.length);
-    cuerpo.appendChild(el('div', { class: 'ay-progreso', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(p.pasos.length), 'aria-valuenow': String(p.hechos) }, [
+    return el('div', { class: 'ay-progreso', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(p.pasos.length), 'aria-valuenow': String(p.hechos) }, [
       el('div', { class: 'ay-barra' }, [el('span', { style: `width:${pct}%` })]),
       el('span', { class: 'ay-cuenta', text: `${p.hechos} de ${p.pasos.length} pasos` })
-    ]));
-    if (!ctx.encendido) cuerpo.appendChild(tarjeta('ay-aviso', 'Primero, enciende el analizador', 'Pulsa la tecla POWER.', '3.3'));
+    ]);
+  }
 
+  function botonesEscenario(gen) {
+    return el('div', { class: 'ay-botones' }, [
+      el('button', { class: 'ay-btn', type: 'button', text: 'Hazlo por mí', title: 'El simulador configura el analizador con todos los pasos (no cuenta para el itinerario)', onclick: () => { gen.aplicarSugerencia(); firma = ''; actualizar(); } }),
+      el('button', { class: 'ay-btn', type: 'button', text: 'Reiniciar escenario', title: 'Deshace los cambios hechos en el generador para este escenario', onclick: () => { gen.restaurar(); firma = ''; actualizar(); } })
+    ]);
+  }
+
+  function finPractica(cuerpo, p) {
+    cuerpo.appendChild(tarjeta('ay-ok', '¡Analizador configurado!', p.info.comoVerlo, null));
+    const aviso = avisoItinerario();
+    if (aviso) cuerpo.appendChild(aviso);
+  }
+
+  function pintarGuiado(cuerpo, p, gen) {
+    cuerpo.appendChild(barraProgreso(p));
     const lista = el('ol', { class: 'ay-pasos' });
     p.pasos.forEach((paso, i) => {
       const ahora = paso === p.siguiente;
@@ -368,18 +431,118 @@
     cuerpo.appendChild(lista);
 
     if (p.completo) {
-      cuerpo.appendChild(tarjeta('ay-ok', '¡Analizador configurado!', p.info.comoVerlo, null));
-      const aviso = avisoItinerario();
-      if (aviso) cuerpo.appendChild(aviso);
+      finPractica(cuerpo, p);
     } else if (p.siguiente) {
       const chk = el('input', { type: 'checkbox', 'data-ay': 'resaltar' });
       chk.checked = resaltar;
       chk.addEventListener('change', () => { resaltar = chk.checked; firma = ''; actualizar(); });
       cuerpo.appendChild(el('label', { class: 'ay-check-resaltar' }, [chk, 'Resaltar en el analizador la tecla que toca pulsar']));
     }
+    cuerpo.appendChild(botonesEscenario(gen));
+  }
+
+  function pintarPistas(cuerpo, p, gen, I) {
+    const e = I.estadoActual();
+    cuerpo.appendChild(tarjeta('ay-ahora', 'Objetivo',
+      `Configura el analizador para observar este escenario: son ${p.pasos.length} ajustes. Los que ya estén bien se marcan solos.`, null));
+    cuerpo.appendChild(barraProgreso(p));
+    const lista = el('ol', { class: 'ay-pasos' });
+    p.pasos.forEach((paso, i) => {
+      const nivel = e.reveladas[i] || 0;
+      const ahora = paso === p.siguiente;
+      let clase = '';
+      let contenido;
+      if (paso.hecho) {
+        clase = 'hecho';
+        contenido = [el('b', { text: paso.que })];
+      } else if (nivel > 0) {
+        clase = ahora ? 'ahora' : '';
+        contenido = [el('b', { text: paso.que }), nivel >= 2 ? el('span', { class: 'ay-como', text: paso.como }) : null,
+          nivel >= 2 && paso.nota ? el('span', { class: 'ay-nota', text: paso.nota }) : null];
+      } else {
+        clase = 'oculto';
+        contenido = [el('b', { text: `Paso ${i + 1}` }), el('span', { class: 'ay-nota', text: 'Sin desvelar' })];
+      }
+      lista.appendChild(el('li', { class: clase, 'data-k': `paso${i}` }, [
+        el('span', { class: 'ay-check', 'aria-hidden': 'true', text: paso.hecho ? '✓' : clase === 'oculto' ? '?' : ahora ? '▶' : '' }),
+        el('div', {}, contenido)
+      ]));
+    });
+    cuerpo.appendChild(lista);
+
+    if (p.completo) {
+      finPractica(cuerpo, p);
+    } else {
+      const i = p.pasos.indexOf(p.siguiente);
+      const nivel = e.reveladas[i] || 0;
+      const attrs = {
+        type: 'button', class: 'ay-btn ay-btn-pista', 'data-ay': 'pista',
+        text: nivel === 0 ? 'Pista: qué ajustar' : nivel === 1 ? 'Pista: con qué teclas' : 'Pista: ya está todo a la vista',
+        onclick: () => { I.pista(); firma = ''; actualizar(); }
+      };
+      if (nivel >= 2) attrs.disabled = 'disabled';
+      cuerpo.appendChild(el('div', { class: 'ay-pista-fila' }, [
+        el('button', attrs),
+        el('span', { class: 'ay-cuenta', text: `Pistas usadas: ${e.pistas}` })
+      ]));
+      if (nivel >= 2) {
+        const chk = el('input', { type: 'checkbox', 'data-ay': 'resaltar' });
+        chk.checked = resaltar;
+        chk.addEventListener('change', () => { resaltar = chk.checked; firma = ''; actualizar(); });
+        cuerpo.appendChild(el('label', { class: 'ay-check-resaltar' }, [chk, 'Resaltar en el analizador la tecla que toca pulsar']));
+      }
+    }
+    cuerpo.appendChild(botonesEscenario(gen));
+  }
+
+  function pintarExamen(cuerpo, p, ctx, I) {
+    const e = I.estadoActual();
+    const ex = e.examen;
+    if (!ex.empezado) {
+      const attrs = {
+        type: 'button', class: 'ay-btn principal', 'data-ay': 'empezar-examen', text: 'Empezar examen',
+        onclick: () => { I.empezarExamen(); firma = ''; actualizar(); }
+      };
+      if (!ctx.encendido) attrs.disabled = 'disabled';
+      cuerpo.appendChild(tarjeta('ay-ahora', 'Examen',
+        'Configura el analizador para analizar este escenario sin ninguna ayuda. Al empezar, el analizador vuelve a los ajustes por defecto (PRESET) y se pone en marcha el cronómetro.',
+        null, el('div', { class: 'ay-botones' }, [el('button', attrs)])));
+      return;
+    }
+    if (!ex.entrega) {
+      cuerpo.appendChild(el('section', { class: 'ay-tarjeta ay-examen', 'data-k': 'examen-en-curso' }, [
+        el('div', { class: 'ay-crono-fila' }, [
+          el('span', { text: 'Tiempo' }),
+          el('span', { class: 'ay-crono', 'aria-live': 'off' })   // el texto lo pone el ciclo (sin repintar)
+        ]),
+        el('p', { text: `Ajusta el analizador. Hay ${p.pasos.length} ajustes que corregir; no se indica cuáles llevas bien.` }),
+        el('div', { class: 'ay-botones' }, [
+          el('button', { class: 'ay-btn principal', type: 'button', 'data-ay': 'entregar', text: 'Entregar', onclick: () => { I.entregarExamen(); firma = ''; actualizar(); } }),
+          el('button', { class: 'ay-btn', type: 'button', text: 'Abandonar', onclick: () => { I.reintentar(); firma = ''; actualizar(); } })
+        ])
+      ]));
+      return;
+    }
+    const r = ex.entrega;
+    if (r.aprobado) {
+      cuerpo.appendChild(tarjeta('ay-ok', '¡Examen aprobado!', `Todos los ajustes correctos en ${fmtTiempo(r.segundos)}. ${p.info.comoVerlo || ''}`.trim(), null));
+    } else if (r.anulado) {
+      cuerpo.appendChild(tarjeta('ay-aviso', 'Examen anulado', 'Durante el examen se usó «Configurar analizador» o «Hazlo por mí».', null));
+    } else {
+      cuerpo.appendChild(tarjeta('ay-aviso', 'Examen no superado', `${r.hechos} de ${r.total} ajustes correctos en ${fmtTiempo(r.segundos)}. Revisa los que faltan y vuelve a intentarlo.`, null));
+    }
+    const lista = el('ol', { class: 'ay-pasos ay-correccion' });
+    r.pasos.forEach((paso, i) => {
+      lista.appendChild(el('li', { class: paso.hecho ? 'hecho' : 'fallo', 'data-k': `corr${i}` }, [
+        el('span', { class: 'ay-check', 'aria-hidden': 'true', text: paso.hecho ? '✓' : '✗' }),
+        el('div', {}, [el('b', { text: paso.que }), paso.hecho ? null : el('span', { class: 'ay-como', text: paso.como })])
+      ]));
+    });
+    cuerpo.appendChild(lista);
+    const aviso = r.aprobado ? avisoItinerario() : null;
+    if (aviso) cuerpo.appendChild(aviso);
     cuerpo.appendChild(el('div', { class: 'ay-botones' }, [
-      el('button', { class: 'ay-btn', type: 'button', text: 'Hazlo por mí', title: 'El simulador configura el analizador con todos los pasos', onclick: () => { gen.aplicarSugerencia(); firma = ''; actualizar(); } }),
-      el('button', { class: 'ay-btn', type: 'button', text: 'Reiniciar escenario', title: 'Deshace los cambios hechos en el generador para este escenario', onclick: () => { gen.restaurar(); firma = ''; actualizar(); } })
+      el('button', { class: 'ay-btn', type: 'button', 'data-ay': 'repetir-examen', text: 'Repetir examen', onclick: () => { I.reintentar(); firma = ''; actualizar(); } })
     ]));
   }
 
@@ -501,8 +664,16 @@
       pintar(ctx);
     }
     // El resaltado se recalcula siempre (las softkeys cambian al pulsar)
-    if (pestana === 'practica' && resaltar && p && !p.completo) aplicarResaltado(teclasPaso(p.siguiente, ctx));
+    // Guiado: siempre; con pistas: solo si se han desvelado las teclas del paso; examen: nunca
+    const I = global.FSH4Itinerario;
+    const modoP = I ? I.modo() : 'guiado';
+    let resaltarPaso = pestana === 'practica' && resaltar && p && !p.completo && modoP !== 'examen';
+    if (resaltarPaso && modoP === 'pistas') resaltarPaso = (I.estadoActual().reveladas[p.pasos.indexOf(p.siguiente)] || 0) >= 2;
+    if (resaltarPaso) aplicarResaltado(teclasPaso(p.siguiente, ctx));
     else quitarResaltado();
+    // Cronómetro del examen: solo cambia su texto, sin volver a pintar el panel
+    const crono = pestana === 'practica' && modoP === 'examen' && panel.querySelector('.ay-crono');
+    if (crono) crono.textContent = fmtTiempo(I.estadoActual().examen.segundos);
   }
 
   function abrir(v, cual) {

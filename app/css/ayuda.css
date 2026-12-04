@@ -444,6 +444,144 @@ a.ay-ref:hover {
   font-weight: 600;
 }
 
+/* Modos de práctica: guiado, con pistas y examen */
+.ay-modos {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ay-modos-botones {
+  display: flex;
+  border: 1px solid #1559c4;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ay-modo-btn {
+  flex: 1;
+  padding: 5px 4px;
+  border: none;
+  border-left: 1px solid #c7d7f2;
+  background: #fff;
+  font: inherit;
+  font-weight: 600;
+  color: #0a3a86;
+  cursor: pointer;
+}
+
+.ay-modo-btn:first-child {
+  border-left: none;
+}
+
+.ay-modo-btn:hover {
+  background: #eff6ff;
+}
+
+.ay-modo-btn.activo {
+  background: #1559c4;
+  color: #fff;
+}
+
+.ay-pasos li.oculto {
+  border-style: dashed;
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.ay-pasos li.oculto .ay-check {
+  border-style: dashed;
+  color: #94a3b8;
+}
+
+.ay-pasos li.fallo {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.ay-pasos li.fallo .ay-check {
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.ay-pista-fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ay-pista-fila .ay-btn {
+  flex: none;
+}
+
+.ay-btn.principal {
+  background: #1559c4;
+  color: #fff;
+}
+
+.ay-btn.principal:hover {
+  background: #0d4aa8;
+}
+
+.ay-btn[disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ay-examen {
+  border-left-color: #7c3aed;
+  background: #faf5ff;
+}
+
+.ay-examen p {
+  margin: 4px 0 6px;
+}
+
+.ay-crono-fila {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-weight: 600;
+  color: #4c1d95;
+}
+
+.ay-crono {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mejor resultado de cada escenario en el itinerario */
+.ay-itin-nombre {
+  flex: 1;
+}
+
+.ay-itin-marca {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.ay-itin-lista li.modo-pistas .ay-itin-marca {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.ay-itin-lista li.modo-examen .ay-itin-marca {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.ay-itin-lista li.modo-examen .ay-check,
+.ay-itin-lista li.hecho.actual.modo-examen .ay-check {
+  background: #7c3aed;
+  border-color: #7c3aed;
+}
+
 /* Práctica */
 .ay-progreso {
   display: flex;
