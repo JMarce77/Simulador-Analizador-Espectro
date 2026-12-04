@@ -1006,13 +1006,14 @@
   const fmtMhz = global.FSH4Util.frecuenciaEnMhz;
 
   // El panel tiene la altura del analizador y se alinea con el: se recalcula al abrirlo
-  // y al cambiar el tamaño de la ventana (la carcasa se escala para caber en ella).
+  // y al cambiar el tamaño de la ventana (la carcasa se escala para caber en ella). Se usa la
+  // medida final de la carcasa (FSH4Carcasa): se anima al abrir y cerrar los paneles.
   function ajustarAlAnalizador() {
     if (!panel) return;
+    const g = global.FSH4Carcasa && global.FSH4Carcasa.geometria();
     const carcasa = document.getElementById('rs-fsh4-chassis');
-    if (!carcasa) return;
-    const r = carcasa.getBoundingClientRect();
-    if (r.height < 100) return;
+    const r = g || (carcasa && carcasa.getBoundingClientRect());
+    if (!r || r.height < 100) return;
     panel.style.top = `${Math.max(0, r.top)}px`;
     panel.style.height = `${Math.min(window.innerHeight, r.height)}px`;
   }
@@ -1041,6 +1042,7 @@
     // Despues del ajuste de escala de la carcasa (registrado antes en la pagina)
     global.addEventListener('resize', ajustarAlAnalizador);
     global.addEventListener('load', ajustarAlAnalizador);
+    global.addEventListener('fsh4-carcasa', ajustarAlAnalizador);
     global.setInterval(vigilarGuia, 400);
   }
 

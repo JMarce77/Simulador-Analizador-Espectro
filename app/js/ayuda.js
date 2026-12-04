@@ -9,7 +9,8 @@
  *   softkey que hay que pulsar.
  *
  * El panel no cambia nada del analizador por sí mismo (salvo «Hazlo por mí»): solo lee el
- * estado cada 300 ms y se vuelve a pintar cuando algo cambia.
+ * estado cada 300 ms y, cuando algo cambia, actualiza solo los bloques distintos (sin borrar el
+ * panel). La tecla bajo el ratón se explica en una franja fija al pie.
  */
 (function (global) {
   'use strict';
@@ -193,10 +194,6 @@
       return;
     }
 
-    if (teclaRaton && tx.TECLAS[teclaRaton]) {
-      const t = tx.TECLAS[teclaRaton];
-      cuerpo.appendChild(tarjeta('ay-tecla', `Tecla ${t.nombre}`, t.texto, t.sec));
-    }
     if (!ctx.encendido) {
       cuerpo.appendChild(tarjeta('ay-aviso', 'El analizador está apagado', 'Pulsa la tecla POWER (abajo a la izquierda) para encenderlo.', '3.3'));
       return;
@@ -212,7 +209,7 @@
     const lista = el('ol', { class: 'ay-softkeys' });
     ctx.softkeys.forEach((s) => {
       if (!s.etiqueta) return;
-      lista.appendChild(el('li', { class: s.activa ? 'activa' : '', 'data-softkey': String(s.indice) }, [
+      lista.appendChild(el('li', { class: s.activa ? 'activa' : '', 'data-softkey': String(s.indice), 'data-k': `sk${s.indice}` }, [
         el('span', { class: 'ay-fk', text: `F${s.indice + 1}` }),
         el('div', { class: 'ay-sk' }, [
           el('b', { text: s.etiqueta }),
@@ -224,7 +221,6 @@
     cuerpo.appendChild(el('h5', { class: 'ay-sub', text: 'Softkeys en pantalla' }));
     cuerpo.appendChild(lista);
     cuerpo.appendChild(el('p', { class: 'ay-nota' }, [
-      'Pasa el ratón por una tecla del frontal para ver qué hace. ',
       el('a', { href: encodeURI(T().PDF), target: '_blank', rel: 'noopener', text: 'Manual completo (PDF)' }),
       ' · ',
       el('a', { href: `${encodeURI(T().PDF)}#page=372`, target: '_blank', rel: 'noopener', text: 'Índice de menús (cap. 13)' })
@@ -245,9 +241,8 @@
     Object.keys(cats).forEach((cat) => {
       const g = el('optgroup', { label: cat });
       cats[cat].forEach((c) => {
-        const o = el('option', { value: c.id, text: c.nombre });
-        if (c.id === p.info.id) o.selected = true;
-        g.appendChild(o);
+        // selected como atributo: si el escenario cambia desde el generador, el bloque cambia
+        g.appendChild(el('option', c.id === p.info.id ? { value: c.id, text: c.nombre, selected: 'selected' } : { value: c.id, text: c.nombre }));
       });
       sel.appendChild(g);
     });
@@ -267,9 +262,9 @@
     if (!ctx.encendido) cuerpo.appendChild(tarjeta('ay-aviso', 'Primero, enciende el analizador', 'Pulsa la tecla POWER.', '3.3'));
 
     const lista = el('ol', { class: 'ay-pasos' });
-    p.pasos.forEach((paso) => {
+    p.pasos.forEach((paso, i) => {
       const ahora = paso === p.siguiente;
-      lista.appendChild(el('li', { class: paso.hecho ? 'hecho' : ahora ? 'ahora' : '' }, [
+      lista.appendChild(el('li', { class: paso.hecho ? 'hecho' : ahora ? 'ahora' : '', 'data-k': `paso${i}` }, [
         el('span', { class: 'ay-check', 'aria-hidden': 'true', text: paso.hecho ? '✓' : ahora ? '▶' : '' }),
         el('div', {}, [el('b', { text: paso.que }), el('span', { class: 'ay-como', text: paso.como }), paso.nota && ahora ? el('span', { class: 'ay-nota', text: paso.nota }) : null])
       ]));
@@ -290,11 +285,50 @@
     ]));
   }
 
-  function pintar(ctx) {
+  // ---------- Pintado incremental ----------
+  // El panel no se borra y se vuelve a crear: se construye el contenido nuevo aparte y solo se
+  // cambian en pantalla los bloques (tarjetas, filas de las listas) que son distintos. Así se
+  // conservan el scroll, el foco del buscador y lo que no cambia, sin saltos ni parpadeo; los
+  // bloques nuevos entran con un fundido corto (.ay-nuevo).
+  const LISTAS = ['ay-softkeys', 'ay-pasos'];   // se comparan fila a fila
+
+  function claveDe(nodo, cuenta) {
+    const base = nodo.getAttribute('data-k') || `${nodo.tagName}.${nodo.className.replace(/\s*ay-nuevo\b/, '')}`;
+    cuenta[base] = (cuenta[base] || 0) + 1;
+    return `${base}#${cuenta[base]}`;
+  }
+
+  function marcarNuevo(nodo) {
+    nodo.classList.add('ay-nuevo');
+    nodo.addEventListener('animationend', () => nodo.classList.remove('ay-nuevo'), { once: true });
+  }
+
+  function reconciliar(padre, nuevos) {
+    const viejos = {};
+    const cuentaV = {};
+    Array.from(padre.children).forEach((n) => { viejos[claveDe(n, cuentaV)] = n; });
+    const cuentaN = {};
+    const quedan = nuevos.map((nuevo) => {
+      const clave = claveDe(nuevo, cuentaN);
+      const html = nuevo.outerHTML;
+      const viejo = viejos[clave];
+      if (viejo && viejo.__ayHtml === html) return viejo;
+      if (viejo && LISTAS.some((c) => nuevo.classList.contains(c) && viejo.classList.contains(c))) {
+        reconciliar(viejo, Array.from(nuevo.children));
+        viejo.__ayHtml = html;
+        return viejo;
+      }
+      nuevo.__ayHtml = html;
+      marcarNuevo(nuevo);
+      return nuevo;
+    });
+    quedan.forEach((n, i) => { if (padre.children[i] !== n) padre.insertBefore(n, padre.children[i] || null); });
+    while (padre.children.length > quedan.length) padre.removeChild(padre.lastElementChild);
+  }
+
+  // Esqueleto fijo del panel: cabecera, pestañas, contenido y franja de la tecla bajo el ratón
+  function construirEsqueleto() {
     const cuerpo = panel.querySelector('.ay-body');
-    const scroll = cuerpo.querySelector('.ay-contenido');
-    const arriba = scroll ? scroll.scrollTop : 0;
-    cuerpo.innerHTML = '';
     cuerpo.appendChild(el('div', { class: 'ay-cabecera' }, [
       el('span', { class: 'ay-titulo', text: 'Ayuda y práctica' }),
       el('span', { class: 'ay-version', title: 'Versión del simulador', text: `v${global.FSH4Util.VERSION}` }),
@@ -303,16 +337,52 @@
     const barra = el('div', { class: 'ay-pestanas', role: 'tablist' });
     [['ayuda', 'Ayuda'], ['practica', 'Práctica']].forEach(([clave, texto]) => {
       barra.appendChild(el('button', {
-        class: `ay-pestana${clave === pestana ? ' activa' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(clave === pestana), 'data-ay-pestana': clave, text: texto,
+        class: 'ay-pestana', type: 'button', role: 'tab', 'data-ay-pestana': clave, text: texto,
         onclick: () => { pestana = clave; firma = ''; actualizar(); }
       }));
     });
     cuerpo.appendChild(barra);
-    const contenido = el('div', { class: 'ay-contenido' });
-    cuerpo.appendChild(contenido);
-    if (pestana === 'ayuda') pintarAyuda(contenido, ctx);
-    else pintarPractica(contenido, ctx);
-    contenido.scrollTop = arriba;
+    cuerpo.appendChild(el('div', { class: 'ay-contenido' }));
+    cuerpo.appendChild(el('div', { class: 'ay-raton', 'aria-live': 'polite' }));
+    pintarRaton();
+  }
+
+  // Franja fija al pie: qué hace la tecla del frontal bajo el ratón (solo cambia su texto)
+  function pintarRaton() {
+    const franja = panel && panel.querySelector('.ay-raton');
+    if (!franja) return;
+    const t = teclaRaton && T().TECLAS[teclaRaton];
+    const clave = t ? teclaRaton : '';
+    if (franja.getAttribute('data-tecla') === clave) return;
+    franja.setAttribute('data-tecla', clave);
+    franja.classList.toggle('vacia', !t);
+    franja.textContent = '';
+    if (t) {
+      franja.appendChild(el('b', { text: `Tecla ${t.nombre}` }));
+      franja.appendChild(el('span', { text: t.texto }));
+      if (t.sec) franja.appendChild(enlaceManual(t.sec));
+    } else {
+      franja.appendChild(el('span', { text: 'Pasa el ratón por una tecla del frontal para ver qué hace.' }));
+    }
+  }
+
+  let pestanaPintada = null;
+  function pintar(ctx) {
+    panel.querySelectorAll('.ay-pestana').forEach((b) => {
+      const activa = b.getAttribute('data-ay-pestana') === pestana;
+      b.classList.toggle('activa', activa);
+      b.setAttribute('aria-selected', String(activa));
+    });
+    const contenido = panel.querySelector('.ay-contenido');
+    const nuevo = document.createElement('div');
+    if (pestana === 'ayuda') pintarAyuda(nuevo, ctx);
+    else pintarPractica(nuevo, ctx);
+    if (pestanaPintada !== pestana) {
+      contenido.textContent = '';   // otra pestaña: todo nuevo, desde arriba
+      contenido.scrollTop = 0;
+      pestanaPintada = pestana;
+    }
+    reconciliar(contenido, Array.from(nuevo.children));
   }
 
   // ---------- Ciclo ----------
@@ -324,7 +394,7 @@
     let ctx;
     try { ctx = contexto(); } catch (err) { return; }
     const p = pestana === 'practica' ? practica() : null;
-    const f = JSON.stringify([pestana, busqueda, teclaRaton, resaltar, ctx.encendido, ctx.modo, ctx.menu, ctx.tituloMenu,
+    const f = JSON.stringify([pestana, busqueda, resaltar, ctx.encendido, ctx.modo, ctx.menu, ctx.tituloMenu,
       ctx.softkeys.map((s) => s.etiqueta + (s.activa ? '*' : '')), ctx.desplegable && ctx.desplegable.titulo, ctx.campo,
       p && p.info.id, p && p.pasos.map((x) => x.hecho)]);
     if (f !== firma) {
@@ -345,15 +415,26 @@
     actualizar();
   }
 
-  // Misma altura y posicion vertical que la carcasa (como el generador)
+  // Misma altura y posicion vertical que la carcasa (como el generador). Se usa la medida final
+  // de la carcasa (FSH4Carcasa), no la del momento: la carcasa se anima al abrir los paneles.
   function ajustarAlAnalizador() {
     if (!panel) return;
+    const g = global.FSH4Carcasa && global.FSH4Carcasa.geometria();
     const carcasa = document.getElementById('rs-fsh4-chassis');
-    if (!carcasa) return;
-    const r = carcasa.getBoundingClientRect();
-    if (r.height < 100) return;
+    const r = g || (carcasa && carcasa.getBoundingClientRect());
+    if (!r || r.height < 100) return;
     panel.style.top = `${Math.max(0, r.top)}px`;
     panel.style.height = `${Math.min(window.innerHeight, r.height)}px`;
+  }
+
+  // Tecla bajo el ratón, con retardo: aparece si el ratón se para 150 ms sobre ella y se quita
+  // 400 ms después de salir, para que al cruzar el frontal la franja no parpadee
+  const RETARDO_ENTRAR_MS = 150;
+  const RETARDO_SALIR_MS = 400;
+  let temporizadorRaton = null;
+  function ponerTeclaRaton(id, ms) {
+    clearTimeout(temporizadorRaton);
+    temporizadorRaton = setTimeout(() => { teclaRaton = id; pintarRaton(); }, ms);
   }
 
   function construir() {
@@ -365,15 +446,17 @@
     }));
     panel.appendChild(el('div', { class: 'ay-body' }));
     document.body.appendChild(panel);
+    construirEsqueleto();
     // Ayuda de la tecla del frontal bajo el raton
     document.querySelectorAll('.hw-btn').forEach((b) => {
       if (!b.id) return;
-      b.addEventListener('mouseenter', () => { teclaRaton = b.id; actualizar(); });
-      b.addEventListener('mouseleave', () => { if (teclaRaton === b.id) teclaRaton = null; actualizar(); });
+      b.addEventListener('mouseenter', () => ponerTeclaRaton(b.id, RETARDO_ENTRAR_MS));
+      b.addEventListener('mouseleave', () => ponerTeclaRaton(null, RETARDO_SALIR_MS));
     });
     ajustarAlAnalizador();
     global.addEventListener('resize', ajustarAlAnalizador);
     global.addEventListener('load', ajustarAlAnalizador);
+    global.addEventListener('fsh4-carcasa', ajustarAlAnalizador);
     global.setInterval(() => { try { actualizar(); } catch (err) { /* la ayuda nunca debe romper el simulador */ } }, 300);
   }
 

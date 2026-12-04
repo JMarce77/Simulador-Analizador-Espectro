@@ -1,7 +1,7 @@
 {
   "name": "simulador-fsh4",
   "productName": "Simulador FSH4",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Simulador de formación del analizador de espectro y redes portátil R&S FSH4",
   "main": "escritorio/main.js",
   "private": true,

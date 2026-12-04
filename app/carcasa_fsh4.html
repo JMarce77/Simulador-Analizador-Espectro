@@ -380,9 +380,18 @@
         const partes = [];
         if (desplaz) partes.push(`translateX(${desplaz.toFixed(1)}px)`);
         if (escala < 1) partes.push(`scale(${escala.toFixed(4)})`);
-        unidad.style.transform = partes.join(' ');
+        const transform = partes.join(' ');
+        // Medida final (la de después de la animación): los paneles toman de aquí su altura
+        const alto = unidad.offsetHeight * escala;
+        geometria = { top: unidad.offsetTop + (unidad.offsetHeight - alto) / 2, height: alto };
+        if (unidad.style.transform !== transform) {
+          unidad.style.transform = transform;
+          window.dispatchEvent(new Event('fsh4-carcasa'));
+        }
         if (window.FSH4Grafica) window.FSH4Grafica.renderizar();
       }
+      let geometria = null;
+      window.FSH4Carcasa = { geometria: () => geometria, ajustar: () => ajustarCarcasa() };
       ajustarCarcasa();
       window.addEventListener('resize', () => ajustarCarcasa());
       window.addEventListener('load', () => ajustarCarcasa());
