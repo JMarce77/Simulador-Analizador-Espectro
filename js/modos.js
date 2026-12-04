@@ -85,7 +85,7 @@
 
   const DEF_CFG = {
     SPECTRUM: {},
-    NA: { medida: 'Vector', resultado: 'S21', formato: 'Magnitude', calibrado: false, calMetodo: '', calInicioHz: 0, calFinHz: 0, textosS: false, tgAttDb: 0, tgPotencia: 'High', medBw: '10 kHz', trazaSel: 1, vswrTop: 6, rhoTop: 1, gdTop: 100, elTop: 50, smithMkr: 'R + jX', zRefOhm: 50, offsetP1M: 0, offsetP2M: 0, zoomFactor: '2x', zoomX: 0, zoomY: 0, zoomOn: false },
+    NA: { medida: 'Vector', resultado: 'S21', formato: 'Magnitude', calibrado: false, calMetodo: '', calInicioHz: 0, calFinHz: 0, textosS: false, tgAttDb: 0, tgPotencia: 'High', medBw: '10 kHz', trazaSel: 1, vswrTop: 6, rhoTop: 1, gdTop: 100, elTop: 50, calKit: 'FSH-Z29', smithMkr: 'R + jX', zRefOhm: 50, offsetP1M: 0, offsetP2M: 0, zoomFactor: '2x', zoomX: 0, zoomY: 0, zoomOn: false },
     DTF: { submodo: 'DTF', formato: 'Magnitude', cable: 'LCF12-50J', longitudM: 40, calibrado: false, calGuardada: false, umbralDb: -30, usrFreqMhz: 1000, usrVel: 0.85, usrPerd: 10, vswrTop: 2, rhoTop: 0.5, tgAttDb: 0, tgPotencia: 'High' },
     PM: { unidad: 'dBm', refDbm: 0, offsetDb: 0, tiempoMs: 100, cero: false, rfAtt: 'Auto', freqModo: 'Frequency' },
     RX: { submodo: 'Fixed', rbw: '120 kHz', detector: 'Peak', tiempoMs: 100, inicioMhz: 2080, finMhz: 2120, pasoMhz: 1, isotropica: false },
@@ -344,8 +344,9 @@
 
   // Parametro S complejo medido, con errores sistematicos si no hay calibracion y ruido del receptor
   function medirS(fHz, cfg, cal, rnd, medBwHz) {
-    const d = S().dutComplejo(fHz);
     const refl = esReflexion(cfg);
+    // Con un estandar del kit roscado en el puerto se mide el estandar, no el DUT
+    const d = S().respuestaEstandar(fHz, cfg.resultado === 'S22' ? 2 : 1) || S().dutComplejo(fHz);
     let s = refl ? d.s11 : d.s21;
     // Error de seguimiento y directividad (sin calibrar, unos ±1.5 dB y 20 dB de directividad)
     const kTrack = cal ? 0.004 : 0.16;
@@ -680,7 +681,8 @@
     const aReal = perdidaPorM(real, r.centro);
     const aSel = perdidaPorM(sel, r.centro);
     // Con el BPF-1 insertado, el filtro aparece como una reflexion mas y tapa la antena fuera de banda
-    const lista = S().reflexionesCable(cab, r.inicio, r.fin).map((ref) => {
+    const est = S().respuestaEstandar(r.centro, 1);
+    const lista = est ? [{ nombre: S().conexionCal().estandar, x: 0, mag: Math.hypot(est.s11.re, est.s11.im) }] : S().reflexionesCable(cab, r.inicio, r.fin).map((ref) => {
       const x = ref.distM * sel.velocidad / real.velocidad;
       const mag = Math.pow(10, -ref.rlDb / 20) * Math.pow(10, -(2 * aReal * ref.distM) / 20) * Math.pow(10, (2 * aSel * x) / 20);
       return { nombre: ref.nombre, x: x, mag: mag };
@@ -699,7 +701,8 @@
       const out = new Array(n);
       for (let i = 0; i < n; i++) {
         const f = r.inicio + i * paso;
-        const gm = S().gammaCable(f);
+        const est = S().respuestaEstandar(f, 1);
+        const gm = est ? est.s11 : S().gammaCable(f);
         let re = gm.re;
         let im = gm.im;
         if (!cfg.calibrado) {
@@ -1396,11 +1399,100 @@
   function sinMarca(op) { return String(op).replace(/^\[[X ]\]\s*/, ''); }
   function refrescarTrazas() { if (G()) G().reiniciarTrazas(); }
 
+  // ---------- Asistente de calibracion con el kit R&S FSH-Z28 / FSH-Z29 (manual 9.2.1.3) ----------
+  // Primero confirma el kit elegido en "Select Calkit"; despues pide cada estandar en su puerto
+  // y solo lo mide (Continue) si es el que esta roscado. Lo conectado se elige en el generador.
+  function nombreKit(cfg) { return (S().KITS_CAL[cfg.calKit] || S().KITS_CAL['FSH-Z29']).nombre; }
+  function abrirSelectorKit(cfg, api) {
+    const nombres = Object.keys(S().KITS_CAL).map((k) => S().KITS_CAL[k].nombre);
+    api.abrirSub('CAL_KIT', 'Select Calkit', opcionesMarcadas(nombres, nombreKit(cfg)), '');
+  }
+  const P1 = (e) => ({ estandar: e, puerto: 1 });
+  const P2 = (e) => ({ estandar: e, puerto: 2 });
+  const THRU = { estandar: 'Through', puerto: 0 };
+  function pasosCalibracion(metodo) {
+    if (metodo === 'Full 2-Port') return [P1('Open'), P2('Open'), P1('Short'), P2('Short'), P1('Load'), P2('Load'), THRU];
+    if (metodo === 'Normalize Transmission') return [THRU];
+    if (metodo === 'Normalize Reflection') return [P1('Short')];
+    if (metodo === 'Normalize Refl + Trans') return [P1('Short'), THRU];
+    return [P1('Open'), P1('Short'), P1('Load')];   // Full 1-Port Port 1 y DTF
+  }
+  function textoPaso(p) {
+    if (p.estandar === 'Through') return 'Connect a "Through" from port 1 to port 2';
+    return `Connect the "${p.estandar}"${p.estandar === 'Load' ? ' (50 \u03a9)' : ''} to port ${p.puerto}`;
+  }
+  let asistente = null;   // { modo, metodo, pasos, i (-1: confirmar el kit), inicioHz, finHz }
+  function asistenteActivo() { return !!asistente && !!E().obtener().dialogo; }
+  function mostrarDialogo(error) {
+    const a = asistente;
+    const cfgNa = cfgDe(E().obtener(), 'NA');
+    const kit = nombreKit(cfgNa);
+    const lineas = a.i < 0
+      ? [`Calibration kit: ${kit}`, 'Press "Continue" to confirm the kit,', 'or "Cancel" and use Select Calkit.']
+      : [`Step ${a.i + 1} of ${a.pasos.length}: ${textoPaso(a.pasos[a.i])}.`, 'Then press "Continue".', `Calibration kit: ${kit}`];
+    const k = S().KITS_CAL[cfgNa.calKit];
+    if (k && a.finHz > k.maxHz + 1) lineas.push(`Warning: ${kit} is specified up to ${(k.maxHz / 1e9).toFixed(1)} GHz`);
+    E().actualizar({ dialogo: { titulo: a.modo === 'DTF' ? 'Calibrate (Open, Short, Load)' : a.metodo, lineas, error: error || '' } });
+  }
+  function iniciarAsistente(modo, metodo, estado, api) {
+    const r = rangoHz(estado);
+    asistente = { modo, metodo, pasos: pasosCalibracion(modo === 'DTF' ? '' : metodo), i: -1, inicioHz: r.inicio, finHz: r.fin };
+    api.aplicarMenu('CAL_WIZ');
+    mostrarDialogo('');
+  }
+  function cerrarAsistente(api, menu) {
+    asistente = null;
+    E().actualizar({ dialogo: null });
+    api.aplicarMenu(menu);
+  }
+  function cancelarAsistente(api) {
+    const menu = asistente && asistente.modo === 'DTF' ? 'DTF_MEAS' : 'NA_MEAS';
+    cerrarAsistente(api, menu);
+    api.mensaje('Calibration Aborted');
+  }
+  // Mensaje si el estandar pedido no es el conectado (vacio si es el correcto)
+  function errorConexion(p) {
+    const k = S().conexionCal();
+    const kitFis = S().KITS_CAL[k.kit].nombre;
+    const kitCfg = nombreKit(cfgDe(E().obtener(), 'NA'));
+    const nombre = p.estandar === 'Through' ? 'Through' : `${p.estandar.toUpperCase()} of the ${kitCfg}`;
+    const dondeTxt = p.estandar === 'Through' ? 'between port 1 and port 2' : `to port ${p.puerto}`;
+    if (k.estandar !== p.estandar || (p.estandar !== 'Through' && k.puerto !== p.puerto)) return `Error: connect the ${nombre} ${dondeTxt}`;
+    if (p.estandar !== 'Through' && kitFis !== kitCfg) return `Error: ${kitFis} connected, but Calkit is ${kitCfg}`;
+    return '';
+  }
+  function continuarAsistente(estado, api) {
+    if (!asistenteActivo()) { cerrarAsistente(api, 'NA_MEAS'); return; }
+    const a = asistente;
+    if (a.i >= 0) {
+      const err = errorConexion(a.pasos[a.i]);
+      if (err) { mostrarDialogo(err); return; }
+    }
+    a.i += 1;
+    if (a.i < a.pasos.length) { mostrarDialogo(''); return; }
+    // Todos los estandares medidos: calibracion terminada
+    if (a.modo === 'DTF') {
+      const cfg = cfgDe(estado, 'DTF');
+      cfg.calibrado = true;
+      cfg.calGuardada = true;
+      cerrarAsistente(api, 'DTF_MEAS');
+      api.mensaje('Open, Short, Load: Calibration Done');
+    } else {
+      const cfg = cfgDe(estado, 'NA');
+      Object.assign(cfg, { calibrado: true, calMetodo: a.metodo.replace('Normalize ', 'Norm '), calInicioHz: a.inicioHz, calFinHz: a.finHz });
+      cerrarAsistente(api, 'NA_MEAS');
+      api.mensaje(`${a.metodo}: Calibration Done`);
+    }
+    refrescarTrazas();
+  }
+
   const menus = {
     MODE: { titulo: 'Mode', softkeys: ['Spectrum', 'Network\nAnalyzer', 'DigMod\nAnalyzer', 'Distance\nto Fault', 'Power\nMeter', 'Receiver /\nInterf.'], activaIndice: 0 },
     MOD_AMPT: { titulo: 'Amplitude', softkeys: ['Ref', 'Range', 'Unit', 'Ref Pos', 'RF Att', 'TG\nSettings'], activaIndice: 0, parametroExt: 'modRef' },
     NA_MEAS: { titulo: 'Network Analyzer', softkeys: ['Meas\nMode', 'Calibration', 'Result\nDisplay', 'Format', 'Select\nTrace', 'Option'], activaIndice: 0 },
     // TRACE > Zoom de la carta de Smith (manual 9.5.1.1)
+    // Asistente de calibracion (manual 9.2.1.3): confirma el kit y pide cada estandar
+    CAL_WIZ: { titulo: 'Calibration', softkeys: ['', '', '', '', 'Cancel', 'Continue'], activaIndice: 5 },
     NA_ZOOM: { titulo: 'Zoom', softkeys: ['Zoom\nFactor', 'Move X', 'Move Y', 'Zoom\nActive', '', ''], activaIndice: 0 },
     NA_BW: { titulo: 'Bandwidth', softkeys: ['Meas\nBW', '', '', '', '', ''], activaIndice: 0 },
     DTF_MEAS: { titulo: 'Distance to Fault', softkeys: ['Meas\nMode', 'Calibrate', 'Format', 'Cable\nConfig', 'Cable\nLength', 'View DTF\nList'], activaIndice: 0 },
@@ -1459,6 +1551,10 @@
   }
 
   const softkeys = {
+    CAL_WIZ: (idx, estado, api) => {
+      if (idx === 4) cancelarAsistente(api);
+      else if (idx === 5) continuarAsistente(estado, api);
+    },
     NA_ZOOM: (idx, estado, api) => {
       const cfg = cfgDe(estado, 'NA');
       if (idx === 0) api.abrirSub('NA_ZFACT', 'Zoom Factor', opcionesMarcadas(ZOOMS_SMITH, `${zoomSmith(cfg).factor}x`), '');
@@ -1507,7 +1603,7 @@
           ? ['Normalize Transmission', 'Normalize Reflection', 'Normalize Refl + Trans']
           : ['Full 2-Port', 'Full 1-Port Port 1', 'Normalize Transmission', 'Normalize Reflection',
             `Offset Length Port 1: ${fmtLongitud(cfg.offsetP1M)}`, `Offset Length Port 2: ${fmtLongitud(cfg.offsetP2M)}`];
-        api.abrirSub('NA_CAL', 'Calibration', lista.concat(['Delete Calibration']), '');
+        api.abrirSub('NA_CAL', 'Calibration', lista.concat([`Select Calkit [${nombreKit(cfg)}]`, 'Delete Calibration']), '');
       } else if (idx === 2) api.abrirSub('NA_RES', 'Result Display', resultadosNa(cfg), '');
       else if (idx === 3) api.abrirSub('NA_FMT', 'Format', opcionesMarcadas(formatosNa(cfg), cfg.formato), '');
       else if (idx === 4) api.abrirSub('NA_TRAZA', 'Select Trace', opcionesMarcadas(['Trace 1', 'Trace 2'], `Trace ${cfg.trazaSel}`), '');
@@ -1521,7 +1617,7 @@
     DTF_MEAS: (idx, estado, api) => {
       const cfg = cfgDe(estado, 'DTF');
       if (idx === 0) api.abrirSub('DTF_MODO', 'Meas Mode', opcionesMarcadas(['DTF', 'Reflection', 'Spectrum', 'Port', 'Waveguide'], cfg.submodo), '');
-      else if (idx === 1) api.abrirSub('DTF_CAL', 'Calibrate', ['Calibrate (Open, Short, Load)', 'Restore Calibration'], '');
+      else if (idx === 1) api.abrirSub('DTF_CAL', 'Calibrate', ['Calibrate (Open, Short, Load)', 'Restore Calibration', `Select Calkit [${nombreKit(cfgDe(estado, 'NA'))}]`], '');
       else if (idx === 2) api.abrirSub('DTF_FMT', 'Format', opcionesMarcadas(['Magnitude', 'VSWR', 'Reflection Coefficient', 'Cable Loss'], cfg.formato), '');
       else if (idx === 3) api.abrirSub('DTF_CABLE', 'Cable Config', ['Select Cable Model...', 'Deselect Cable Model', 'Define User Model...', `${marca(cfg.cable === 'Usuario')} User Model`, 'Cutoff Frequency...'], '');
       else if (idx === 4) api.abrirCampo('dtfLongitud');
@@ -1686,19 +1782,21 @@
         api.abrirCampo(/Port 2/.test(op) ? 'naOff2' : 'naOff1');
         return;
       }
+      if (/^Select Calkit/.test(op)) { abrirSelectorKit(cfg, api); return; }
       if (op === 'Delete Calibration') {
         cfg.calibrado = false;
         cfg.calMetodo = '';
         api.mensaje('Calibration Deleted');
-      } else {
-        const r = rangoHz(estado);
-        cfg.calibrado = true;
-        cfg.calMetodo = op.replace('Normalize ', 'Norm ');
-        cfg.calInicioHz = r.inicio;
-        cfg.calFinHz = r.fin;
-        api.mensaje(`${op}: Calibration Done`);
+        refrescarTrazas();
+        return;
       }
-      refrescarTrazas();
+      iniciarAsistente('NA', op, estado, api);
+    },
+    CAL_KIT: (op, sub, estado, api) => {
+      const cfg = cfgDe(estado, 'NA');
+      const id = Object.keys(S().KITS_CAL).find((k) => S().KITS_CAL[k].nombre === sinMarca(op));
+      if (id) cfg.calKit = id;
+      api.mensaje(`Calkit: ${nombreKit(cfg)}`);
     },
     NA_RES: (op, sub, estado) => {
       const cfg = cfgDe(estado, 'NA');
@@ -1734,15 +1832,14 @@
     },
     DTF_CAL: (op, sub, estado, api) => {
       const cfg = cfgDe(estado, 'DTF');
+      if (/^Select Calkit/.test(op)) { abrirSelectorKit(cfgDe(estado, 'NA'), api); return; }
       if (op.indexOf('Restore') === 0) {
         cfg.calibrado = cfg.calGuardada;
         api.mensaje(cfg.calGuardada ? 'Calibration Restored' : 'No Calibration Stored');
-      } else {
-        cfg.calibrado = true;
-        cfg.calGuardada = true;
-        api.mensaje('Open, Short, Load: Calibration Done');
+        refrescarTrazas();
+        return;
       }
-      refrescarTrazas();
+      iniciarAsistente('DTF', op, estado, api);
     },
     DTF_FMT: (op, sub, estado) => { cfgDe(estado, 'DTF').formato = sinMarca(op); refrescarTrazas(); },
     DTF_CABLE: (op, sub, estado, api) => {
@@ -1887,6 +1984,8 @@
     activar: activar,
     reiniciar: reiniciar,
     menuRaiz: menuRaiz,
+    pasosCalibracion: pasosCalibracion,
+    asistenteCal: () => (asistenteActivo() ? { modo: asistente.modo, metodo: asistente.metodo, paso: asistente.i, pasos: asistente.pasos.slice() } : null),
     resolverTecla: resolverTecla,
     crearEspectrograma: crearEspectrograma,
     esModoPropio: esModoPropio,

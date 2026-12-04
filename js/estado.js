@@ -3,6 +3,7 @@
 
   const estadoInicial = {
     encendido: true,
+    dialogo: null,             // asistente de calibracion en pantalla: { titulo, lineas, error } (manual 9.2.1.3)
     modo: 'SPECTRUM',          // modo de medida (tecla MODE, manual cap. 13): SPECTRUM | NA | DTF | PM | RX | IA | MAPS | DIGMOD
     ajustesModos: null,        // ajustes propios de cada modo (los crea modos.js)
     modoOperacion: 'Channel Power',

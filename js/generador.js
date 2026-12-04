@@ -499,6 +499,8 @@
     if (!E || !Mo || !Me || !sug) return 'Analizador no disponible';
     if (E.obtener().encendido === false) return 'Enciende el analizador (tecla POWER)';
     const modo = sug.modo || 'SPECTRUM';
+    // Se quita el kit de calibracion: el DUT o el cable del escenario vuelve al puerto
+    if (S().conexionCal().estandar) S().fijarConexionCal({ estandar: '' });
     if (modo === 'DIGMOD') Mo.activar('DIGMOD', { estandar: sug.estandar || '3GPP WCDMA BTS', resultado: 'Result Summary' });
     else if (modo === 'DTF') Mo.activar('DTF', Object.assign({ submodo: 'DTF', formato: 'Magnitude' }, sug.dtf || {}));
     else if (modo === 'NA') Mo.activar('NA', Object.assign({ medida: 'Vector', resultado: 'S11', formato: 'Smith Chart' }, configNa(sug)));
@@ -863,15 +865,27 @@
     if (sug.modo === 'NA' && !(sug.na && sug.na.calibrar === false)) {
       pasos.push({
         que: 'Calibración del puerto 1 (con el span ya puesto)',
-        como: 'MEAS › Calibration › Full 1-Port Port 1',
+        como: 'MEAS › Calibration › Full 1-Port Port 1 › Continue',
+        nota: 'Rosca en el generador (pestaña Kit Cal) el Open, el Short y el Load que pida el FSH4 y pulsa Continue en cada paso.',
         hecho: (e) => enModo(e) && !!na().calibrado
+      });
+      pasos.push({
+        que: 'DUT conectado de nuevo en el puerto 1',
+        como: 'Generador › Kit Cal › DUT / cable del escenario',
+        hecho: (e) => enModo(e) && !!na().calibrado && !S().conexionCal().estandar
       });
     }
     if (sug.modo === 'DTF' && sug.dtf && sug.dtf.calibrado) {
       pasos.push({
         que: 'Calibración del puerto (con el span ya puesto)',
-        como: 'MEAS › Calibrate › Calibrate (Open, Short, Load)',
+        como: 'MEAS › Calibrate › Calibrate (Open, Short, Load) › Continue',
+        nota: 'Rosca en el generador (pestaña Kit Cal) el Open, el Short y el Load que pida el FSH4 y pulsa Continue en cada paso.',
         hecho: (e) => enModo(e) && !!dtf().calibrado
+      });
+      pasos.push({
+        que: 'Cable conectado de nuevo en el puerto 1',
+        como: 'Generador › Kit Cal › DUT / cable del escenario',
+        hecho: (e) => enModo(e) && !!dtf().calibrado && !S().conexionCal().estandar
       });
     }
     return pasos;
@@ -883,7 +897,7 @@
     return pasosGuia(sug).map((p) => {
       let hecho = false;
       try { hecho = !!(e && p.hecho(e)); } catch (err) { hecho = false; }
-      return { que: p.que, como: p.como, hecho };
+      return { que: p.que, como: p.como, nota: p.nota || '', hecho };
     });
   }
 
@@ -1049,7 +1063,8 @@
       ['senales', `Señales (${esc.emisores.length})`],
       esc.cable ? ['cable', 'Cable'] : null,
       hayCarga ? ['dut', 'DUT'] : null,
-      ['recepcion', 'Antena / BPF']
+      ['recepcion', 'Antena / BPF'],
+      ['kit', 'Kit Cal']
     ].filter(Boolean);
     const barra = el('div', { class: 'gen-pestanas', role: 'tablist' });
     const paginas = {};
@@ -1121,6 +1136,7 @@
     if (esc.cable) paginas.cable.appendChild(seccionCable(esc));
     if (hayCarga) paginas.dut.appendChild(seccionDut(esc.dut));
     paginas.recepcion.appendChild(seccionRecepcion());
+    paginas.kit.appendChild(seccionKit());
 
     pestanas.forEach(([clave]) => cuerpo.appendChild(paginas[clave]));
 
@@ -1190,7 +1206,7 @@
     const fsh4 = panel.querySelector('[data-lectura="fsh4"]');
     const encendido = !global.FSH4Estado || global.FSH4Estado.obtener().encendido !== false;
     if (fsh4) {
-      fsh4.textContent = encendido ? 'RF IN 50 Ω' : 'OFF';
+      fsh4.textContent = encendido ? textoConexionPuerto() : 'OFF';
       fsh4.parentNode.classList.toggle('apagado', !encendido);
     }
   }
@@ -1219,7 +1235,8 @@
       const cls = p.hecho ? ' hecho' : i === siguiente ? ' siguiente' : '';
       ol.appendChild(el('li', { class: `gen-paso${cls}` }, [
         el('span', { class: 'gen-paso-que', text: p.que }),
-        el('span', { class: 'gen-paso-como', text: p.como })
+        el('span', { class: 'gen-paso-como', text: p.como }),
+        p.nota && i === siguiente ? el('span', { class: 'gen-paso-como', text: p.nota }) : null
       ]));
     });
     ol.appendChild(el('li', {
@@ -1674,6 +1691,60 @@
   }
 
   // Cadena de recepcion: antena Yagi y filtro paso banda BPF-1 sintonizable
+  // Kit de calibracion R&S FSH-Z28 / FSH-Z29 (manual 9.2.1.3): Open, Short y Load en una pieza
+  // con conector N macho. Se rosca el extremo que pide el asistente de calibracion del FSH4.
+  const NOMBRE_ESTANDAR = { Open: 'OPEN', Short: 'SHORT', Load: 'LOAD', Through: 'THROUGH' };
+  function textoConexion() {
+    const k = S().conexionCal();
+    const kit = S().KITS_CAL[k.kit].nombre;
+    if (!k.estandar) return 'Conectado: DUT / cable del escenario';
+    if (k.estandar === 'Through') return `Conectado: Through entre el puerto 1 y el 2`;
+    return `Conectado: ${kit} [${NOMBRE_ESTANDAR[k.estandar]}] en el puerto ${k.puerto}`;
+  }
+  function textoConexionPuerto() {
+    const k = S().conexionCal();
+    if (!k.estandar) return 'RF IN 50 Ω';
+    if (k.estandar === 'Through') return 'P1 ↔ P2 THROUGH';
+    return `P${k.puerto}: ${k.kit.replace('FSH-', '')} [${NOMBRE_ESTANDAR[k.estandar]}]`;
+  }
+  function seccionKit() {
+    const k = S().conexionCal();
+    const caja = el('div', { class: 'gen-kit' });
+    const aplicar = (parcial) => { S().fijarConexionCal(parcial); refrescarAnalizador(); pintar(); };
+    caja.appendChild(el('h4', { text: 'Kit de calibración (conector N macho)' }));
+    const kit = el('select', { class: 'gen-select', 'data-kit': 'modelo', title: 'Kit de calibración combinado' });
+    Object.keys(S().KITS_CAL).forEach((id) => {
+      const d = S().KITS_CAL[id];
+      const o = el('option', { value: id, text: `${d.nombre} · DC … ${(d.maxHz / 1e9).toFixed(1)} GHz` });
+      if (id === k.kit) o.selected = true;
+      kit.appendChild(o);
+    });
+    kit.addEventListener('change', () => aplicar({ kit: kit.value }));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Kit', kit]));
+    const puerto = el('select', { class: 'gen-select', 'data-kit': 'puerto', title: 'Puerto del FSH4 donde se rosca el estándar' });
+    [[1, 'Puerto 1 (RF IN)'], [2, 'Puerto 2 (generador de seguimiento)']].forEach(([v, t]) => {
+      const o = el('option', { value: String(v), text: t });
+      if (v === k.puerto) o.selected = true;
+      puerto.appendChild(o);
+    });
+    puerto.addEventListener('change', () => aplicar({ puerto: Number(puerto.value) }));
+    caja.appendChild(el('label', { class: 'gen-campo' }, ['Puerto', puerto]));
+    const boton = (estandar, texto, clase, titulo) => el('button', {
+      class: `gen-btn gen-kit-btn ${clase}${k.estandar === estandar ? ' conectado' : ''}`, type: 'button', 'data-estandar': estandar || 'dut',
+      'aria-pressed': k.estandar === estandar ? 'true' : 'false', title: titulo, onclick: () => aplicar({ estandar })
+    }, [el('i', { class: 'gen-kit-led' }), el('span', { text: texto })]);
+    caja.appendChild(el('div', { class: 'gen-botones gen-kit-botones' }, [
+      boton('Open', 'OPEN', 'kit-open', 'Rosca el extremo Open del kit (5.27 mm de offset) en el puerto elegido'),
+      boton('Short', 'SHORT', 'kit-short', 'Rosca el extremo Short del kit (5.27 mm de offset) en el puerto elegido'),
+      boton('Load', 'LOAD 50 Ω', 'kit-load', 'Rosca la carga de 50 Ω del kit en el puerto elegido'),
+      boton('Through', 'THROUGH P1–P2', 'kit-thru', 'Latiguillo entre el puerto 1 y el puerto 2 (calibraciones de transmisión)'),
+      boton('', 'DUT / cable del escenario', 'kit-dut', 'Quita el kit y vuelve a conectar el DUT o el cable del escenario')
+    ]));
+    caja.appendChild(el('div', { class: 'gen-msg', 'data-kit': 'estado', text: textoConexion() }));
+    caja.appendChild(el('p', { class: 'gen-meta', text: 'En el FSH4: MEAS › Calibration (Network Analyzer) o MEAS › Calibrate (DTF). El asistente confirma el kit (Select Calkit) y pide cada estándar: rosca aquí el que pide y pulsa Continue. Al terminar, vuelve a conectar el DUT.' }));
+    return caja;
+  }
+
   function seccionRecepcion() {
     const c = S().cadenaRx();
     const caja = el('div', { class: 'gen-recepcion' });
@@ -1769,6 +1840,7 @@
       for (let i = CATALOGO.length - 1; i >= 0; i -= 1) if (CATALOGO[i].importado) CATALOGO.splice(i, 1);
       objetivoLibre = 0;
       S().fijarSalidaRf(true);
+      S().fijarConexionCal({ kit: 'FSH-Z29', estandar: '', puerto: 1 });
       S().reiniciarCadenaRx();
       registrarCatalogo(); S().notificarCambio(); refrescarAnalizador(); pintar();
     },

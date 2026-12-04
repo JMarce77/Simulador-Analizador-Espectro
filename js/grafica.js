@@ -928,6 +928,8 @@
       canvas._subdesplegableRects = null;
     }
 
+    if (estado.dialogo) dibujarDialogo(ctx, estado.dialogo, w, h);
+
     if (!canvas._clickSubdesplegableBound) {
       canvas._clickSubdesplegableBound = true;
       canvas.addEventListener('click', function (ev) {
@@ -945,6 +947,44 @@
       });
     }
 
+    ctx.restore();
+  }
+
+  // Cuadro de dialogo del asistente de calibracion, centrado sobre el diagrama
+  function dibujarDialogo(ctx, d, w, h) {
+    const lineas = (d.lineas || []).slice();
+    ctx.save();
+    ctx.font = '500 7px Arial, sans-serif';
+    const anchoTxt = Math.max(ctx.measureText(d.titulo || '').width + 10, ...lineas.concat(d.error ? [d.error] : []).map((t) => ctx.measureText(t).width));
+    const boxW = Math.min(w - 20, Math.max(150, anchoTxt + 16));
+    const boxH = 15 + lineas.length * 10 + (d.error ? 13 : 0) + 6;
+    const x = Math.round((w - boxW) / 2);
+    const y = Math.round((h - boxH) / 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+    ctx.fillRect(x, y, boxW, boxH);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(x + 0.5, y + 0.5, boxW - 1, boxH - 1);
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(x + 1, y + 1, boxW - 2, 11);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 7px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(d.titulo || 'Calibration', x + 6, y + 6.8);
+    ctx.font = '500 7px Arial, sans-serif';
+    lineas.forEach((t, i) => {
+      ctx.fillStyle = /^Warning/.test(t) ? '#fbbf24' : '#e2e8f0';
+      ctx.fillText(t, x + 8, y + 20 + i * 10);
+    });
+    if (d.error) {
+      const ye = y + 20 + lineas.length * 10 + 2;
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.95)';
+      ctx.fillRect(x + 5, ye - 5.5, boxW - 10, 11);
+      ctx.fillStyle = '#fee2e2';
+      ctx.font = 'bold 6.8px Arial, sans-serif';
+      ctx.fillText(d.error, x + 9, ye);
+    }
     ctx.restore();
   }
 

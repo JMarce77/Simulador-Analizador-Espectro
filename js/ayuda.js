@@ -271,7 +271,7 @@
       const ahora = paso === p.siguiente;
       lista.appendChild(el('li', { class: paso.hecho ? 'hecho' : ahora ? 'ahora' : '' }, [
         el('span', { class: 'ay-check', 'aria-hidden': 'true', text: paso.hecho ? '✓' : ahora ? '▶' : '' }),
-        el('div', {}, [el('b', { text: paso.que }), el('span', { class: 'ay-como', text: paso.como })])
+        el('div', {}, [el('b', { text: paso.que }), el('span', { class: 'ay-como', text: paso.como }), paso.nota && ahora ? el('span', { class: 'ay-nota', text: paso.nota }) : null])
       ]));
     });
     cuerpo.appendChild(lista);

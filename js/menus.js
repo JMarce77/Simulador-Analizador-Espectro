@@ -2353,6 +2353,8 @@
     menuActualKey = nombreMenu;
     limpiarBuffer();
     campoAbierto = false;
+    // Salir del asistente de calibracion por otra tecla lo cancela
+    if (nombreMenu !== 'CAL_WIZ' && global.FSH4Estado && global.FSH4Estado.obtener().dialogo) global.FSH4Estado.actualizar({ dialogo: null });
     const parametrosDeSubmenu = ['marcadorFreq', 'ndbDown', 'busquedaInfGhz', 'busquedaSupGhz',
       'freqInicioGhz', 'freqFinGhz', 'cfStepMhz', 'freqOffsetMhz', 'atenuacionDb', 'rangoVerticalDb', 'refPosicion', 'refOffsetDb'];
     if (def.parametro) {

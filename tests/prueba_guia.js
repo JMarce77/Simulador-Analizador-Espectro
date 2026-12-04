@@ -69,6 +69,7 @@
     A.tecla('btn-span'); A.teclear('400', 'MHz/dBm');
     esperar(pendientes().indexOf('Calibración') >= 0, 'la calibracion sigue pendiente: ' + pendientes());
     A.tecla('btn-meas'); A.sk(1); A.elegir('Calibrate (Open');
+    A.completarCal();
     igual(pendientes(), '', 'pasos sin hacer');
   });
 

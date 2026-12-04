@@ -21,6 +21,7 @@
     entre(t[315], -2, 2, 'S21 sin calibrar en el centro (dB)');
     esperar(t[0] < -40, 'S21 en el borde debe estar atenuado: ' + t[0]);
     A.sk(1); A.elegir('Full 2-Port');
+    A.completarCal();
     t = A.traza();
     cerca(t[315], -0.77, 0.5, 'S21 calibrado en el centro (dB)');
     esperar(E().estadoBarridoTexto.indexOf('Calibration Done') >= 0, 'mensaje: ' + E().estadoBarridoTexto);
@@ -29,6 +30,7 @@
   prueba('NA: formatos VSWR, Smith, Mag+Phase, Group Delay, voltimetro', () => {
     A.modo(1);
     A.sk(1); A.elegir('Full 2-Port');
+    A.completarCal();
     A.sk(2); A.elegir('Reflection Port 1');
     A.sk(3); A.elegir('VSWR');
     entre(A.traza()[315], 1, 1.5, 'VSWR en banda');
@@ -63,6 +65,7 @@
     t.forEach((v, i) => { if (i > 400 && v > mx) { mx = v; im = i; } });
     cerca(im / 630 * 40, 35, 0.5, 'distancia del conector lejano (m)');
     A.sk(1); A.elegir('Calibrate');
+    A.completarCal();
     const l = M().listaDtf();
     igual(l.length, 2, 'numero de reflexiones');
     cerca(l[0].x, 3.2, 0.1, 'primera reflexion (m)');
@@ -82,6 +85,7 @@
   prueba('DTF: submodos Reflection y Spectrum', () => {
     A.modo(3);
     A.sk(1); A.elegir('Calibrate');
+    A.completarCal();
     A.sk(0); A.elegir('Reflection');
     entre(A.traza()[315], -40, -15, 'return loss a 2.1 GHz (dB)');
     A.sk(0); A.elegir('Spectrum');

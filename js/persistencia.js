@@ -20,7 +20,7 @@
   const VERSION = 1;
   const INTERVALO_MS = 2000;
   // Datos transitorios que no tiene sentido recuperar
-  const NO_GUARDAR = ['encendido', 'subdesplegable', 'estadoBarridoTexto', 'limiteResultado', 'ultimaTrazaCapturada'];
+  const NO_GUARDAR = ['encendido', 'dialogo', 'subdesplegable', 'estadoBarridoTexto', 'limiteResultado', 'ultimaTrazaCapturada'];
 
   let almacen = null;
   try { almacen = global.localStorage; } catch (err) { almacen = null; }

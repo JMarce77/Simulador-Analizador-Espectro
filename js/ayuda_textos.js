@@ -146,6 +146,7 @@
     MOD_AMPT: { sec: '9.5.3', texto: 'Eje vertical del modo: referencia, rango, unidad, posición, atenuación y ajustes del generador de seguimiento.' },
     'DTF|MOD_AMPT': { sec: '8.2.3', texto: 'Eje vertical del DTF: referencia y rango del formato elegido, atenuación y potencia del generador.' },
     NA_MEAS: { sec: '9.4', texto: 'Medida del analizador de redes: modo escalar o vectorial, calibración, parámetro S, formato de presentación, traza activa y textos de los menús.' },
+    CAL_WIZ: { sec: '9.2.1.3', texto: 'Asistente de calibración: confirma el kit (R&S FSH-Z28 o FSH-Z29) y pide cada estándar (Open, Short, Load y, en transmisión, Through). Rosca en el generador (pestaña Kit Cal) el que pide y pulsa Continue; si no es el correcto, el FSH4 avisa y no avanza.' },
     NA_ZOOM: { sec: '9.5.1.1', texto: 'Zoom de la carta de Smith: elige el factor (2x, 4x, 8x), mueve el rectángulo con Move X/Y (de -50 % a +50 % desde el centro) y pulsa Zoom Active.' },
     NA_BW: { sec: '9.5.2', texto: 'Ancho de banda de medida: más estrecho baja el ruido y rechaza interferencias, a costa de un barrido más lento.' },
     'NA|MARKER': { sec: '9.5.4', texto: 'Marcadores del analizador de redes. Con la carta de Smith, Marker Mode elige el formato del valor (R + jX, G + jB, dB y fase...) y la impedancia de referencia (manual 9.5.1.1).' },
@@ -270,7 +271,9 @@
     'Receiver / Interf.': { sec: '10.1', texto: 'Receptor, Interference Analyzer y mapas.' },
     // Analizador de redes
     'NA_MEAS|Meas Mode': { sec: '9.4', texto: 'Scalar (solo magnitud), Vector (magnitud y fase: carta de Smith, retardo de grupo) o Vector Voltmeter.' },
-    'Calibration': { sec: '9.2', texto: 'Calibración: Full 2-Port, Full 1-Port, normalizaciones y Offset Length Port 1/2 (longitud eléctrica de un adaptador puesto después de calibrar). Sin calibrar la cabecera muestra «Uncal».' },
+    'Calibration': { sec: '9.2', texto: 'Calibración: Full 2-Port, Full 1-Port, normalizaciones, Offset Length Port 1/2 (longitud eléctrica de un adaptador puesto después de calibrar) y Select Calkit (R&S FSH-Z28 hasta 8 GHz o FSH-Z29 hasta 3.6 GHz). Sin calibrar la cabecera muestra «Uncal».' },
+    'CAL_WIZ|Continue': { sec: '9.2.1.3', texto: 'Mide el estándar que pide el asistente. Antes, rósca ese extremo del kit en el puerto indicado (generador › Kit Cal).' },
+    'CAL_WIZ|Cancel': { sec: '9.2.1.3', texto: 'Cancela la calibración en curso; se conserva la calibración anterior.' },
     'Result Display': { sec: '9.4', texto: 'Parámetro S que se mide: reflexión en el puerto 1 o 2 (S11, S22) o transmisión directa o inversa (S21, S12).' },
     'Format': { sec: '9.5.1', texto: 'Formato: Magnitude, Phase, Magnitude + Phase, VSWR, Reflection Coefficient, Smith Chart (solo reflexión vectorial), Cable Loss, Group Delay o Electrical Length.' },
     'NA_MEAS|Select Trace': { sec: '9.5.1.2', texto: 'Traza activa (1 o 2) del modo de doble traza.' },
@@ -287,7 +290,7 @@
     'TG Settings': { sec: '9.1', texto: 'Generador de seguimiento: potencia (High/Low) y atenuación de la salida.' },
     // DTF
     'DTF_MEAS|Meas Mode': { sec: '8.1', texto: 'DTF (distancia a los fallos), Reflection (pérdida de retorno frente a frecuencia), Spectrum, puerto o guía de onda.' },
-    'Calibrate': { sec: '8.1.6', texto: 'Calibra el puerto con los patrones Open, Short y Load. Hay que repetirla si se cambia el rango de frecuencias.' },
+    'Calibrate': { sec: '8.1.6', texto: 'Calibra el puerto con los patrones Open, Short y Load del kit R&S FSH-Z28 o FSH-Z29: el asistente los pide uno a uno (Continue). Hay que repetirla si se cambia el rango de frecuencias.' },
     'DTF_MEAS|Format': { sec: '8.1.5', texto: 'Formato del DTF: Magnitude (pérdida de retorno), VSWR, Reflection Coefficient o Cable Loss.' },
     'Cable Config': { sec: '8.2.1', texto: 'Modelo de cable (factor de velocidad y pérdidas). Si no coincide con el real, las distancias salen mal.' },
     'Cable Length': { sec: '8.2.2.2', texto: 'Longitud del cable: fija el eje de distancias. Ponla algo mayor que el cable real.' },

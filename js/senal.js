@@ -402,7 +402,7 @@
 
   function escenarioEfectivo(esc, t) {
     const e = esc || escenario();
-    if (!salidaRf) return Object.assign({}, e, { emisores: [] });
+    if (!salidaRf || entradaOcupada()) return Object.assign({}, e, { emisores: [] });
     const variados = variarEmisores(e, t);
     const finales = conCadenaRx(conArmonicos(conModulacionFm(conModulacionAm(variados))));
     return finales === e.emisores ? e : Object.assign({}, e, { emisores: finales });
@@ -1239,6 +1239,62 @@
     return 10 * Math.log10(g);
   }
 
+  // ---------- Kits de calibracion R&S FSH-Z28 / FSH-Z29 (manual 9.2.1.3) ----------
+  // Open, Short y Load en una sola pieza con conector N macho. El Open y el Short tienen
+  // 5.27 mm de longitud electrica (offset); sus caracteristicas estan en el firmware del FSH.
+  // FSH-Z28: DC a 8 GHz; FSH-Z29: DC a 3.6 GHz. Por encima de su margen el kit deja de estar
+  // especificado: la carga se desadapta y el abierto y el corto pierden.
+  const KITS_CAL = {
+    'FSH-Z28': { nombre: 'R&S FSH-Z28', maxHz: 8e9, pedido: '1300.7804.03' },
+    'FSH-Z29': { nombre: 'R&S FSH-Z29', maxHz: 3.6e9, pedido: '1300.7504.03' }
+  };
+  const ESTANDARES_CAL = ['Open', 'Short', 'Load', 'Through'];
+  const OFFSET_KIT_M = 5.27e-3;
+  const C_OPEN_F = 12e-15;          // capacidad de borde del abierto
+  // Lo que esta roscado en los puertos del FSH4: estandar '' = el DUT o el cable del escenario.
+  // Through: latiguillo entre el puerto 1 y el 2. El kit es una pieza: un estandar cada vez.
+  const conexionCal = { kit: 'FSH-Z29', estandar: '', puerto: 1 };
+  function fijarConexionCal(c) {
+    if (c && KITS_CAL[c.kit]) conexionCal.kit = c.kit;
+    if (c && (c.estandar === '' || ESTANDARES_CAL.indexOf(c.estandar) >= 0)) conexionCal.estandar = c.estandar;
+    if (c && (c.puerto === 1 || c.puerto === 2)) conexionCal.puerto = c.puerto;
+    version += 1;
+  }
+  // Con un estandar en el puerto 1 (la entrada RF) o el Through, no entra la señal del generador
+  function entradaOcupada() {
+    return !!conexionCal.estandar && (conexionCal.puerto === 1 || conexionCal.estandar === 'Through');
+  }
+  function rotar(c, ang) {
+    return { re: c.re * Math.cos(ang) - c.im * Math.sin(ang), im: c.re * Math.sin(ang) + c.im * Math.cos(ang) };
+  }
+  // Coeficiente de reflexion de un estandar del kit visto en el conector del puerto
+  function gammaEstandar(estandar, fHz, kitId) {
+    const kit = KITS_CAL[kitId || conexionCal.kit] || KITS_CAL['FSH-Z29'];
+    const fuera = fHz > kit.maxHz ? Math.min(1, (fHz - kit.maxHz) / kit.maxHz) : 0;
+    const ida = (-4 * Math.PI * fHz * OFFSET_KIT_M) / C_LUZ;
+    if (estandar === 'Open') {
+      // Abierto con offset y capacidad de borde: gira un poco en sentido horario desde 1∠0°
+      const fc = -2 * Math.atan(2 * Math.PI * fHz * C_OPEN_F * 50);
+      const m = 1 - 0.002 - 0.08 * fuera;
+      return rotar({ re: m, im: 0 }, ida + fc);
+    }
+    if (estandar === 'Short') return rotar({ re: -(1 - 0.002 - 0.08 * fuera), im: 0 }, ida);
+    // Load (y la adaptacion de cada puerto con el Through): perdida de retorno > 40 dB en su margen
+    const m = 0.006 + 0.004 * Math.sin(fHz / 450e6) ** 2 + 0.1 * fuera;
+    return rotar({ re: m, im: 0 }, fHz / 300e6);
+  }
+  // Respuesta con un estandar conectado (null si esta el DUT): s11 = reflexion en el puerto medido
+  function respuestaEstandar(fHz, puertoMedido) {
+    const k = conexionCal;
+    if (!k.estandar) return null;
+    if (k.estandar === 'Through') {
+      return { s11: gammaEstandar('Load', fHz), s21: rotar({ re: 0.998, im: 0 }, (-2 * Math.PI * fHz * 2 * OFFSET_KIT_M) / C_LUZ) };
+    }
+    // El puerto sin estandar queda al aire (el DUT se ha quitado para calibrar)
+    const s11 = k.puerto === (puertoMedido || 1) ? gammaEstandar(k.estandar, fHz) : { re: 1, im: 0 };
+    return { s11, s21: { re: 0, im: 0 } };
+  }
+
   // Respuesta compleja del DUT (analizador de redes vectorial).
   // Butterworth de orden n llevado a paso banda: x = 2(f - fc)/BW, H(jx) = 1 / prod(jx - p_k),
   // con los polos p_k en el semicirculo izquierdo. |H|^2 = 1/(1 + x^2n), igual que s21Db.
@@ -1432,6 +1488,15 @@
     s21Db,
     s11Db,
     dutComplejo,
+    // kits de calibracion
+    KITS_CAL,
+    ESTANDARES_CAL,
+    OFFSET_KIT_M,
+    conexionCal: () => Object.assign({}, conexionCal),
+    fijarConexionCal,
+    entradaOcupada,
+    gammaEstandar,
+    respuestaEstandar,
     MODELOS_CARGA,
     zCarga,
     zEntradaDut,

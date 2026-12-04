@@ -249,3 +249,23 @@ Cómo se usan las cifras:
 - **Calibración**: el simulador no calcula los términos de error a partir de los patrones. Calibrar
   quita los errores sistemáticos del puerto y no el DUT, así que el adaptador puesto después de
   calibrar sigue girando la traza hasta que se introduce su Offset Length.
+
+## Kits de calibración R&S FSH-Z28 / FSH-Z29 (manual 9.2.1.3)
+
+- **Select Calkit** (MEAS > Calibration en el analizador de redes, MEAS > Calibrate en DTF): elige
+  el kit cuyas características usa el FSH: R&S FSH-Z28 (1300.7804.03, DC a 8 GHz) o R&S FSH-Z29
+  (1300.7504.03, DC a 3.6 GHz). Los dos tienen Open, Short y Load en una sola pieza con conector N.
+- **Asistente**: al elegir un método (Full 2-Port, Full 1-Port, normalizaciones o el Open-Short-Load
+  del DTF), el FSH pide confirmar el kit y después cada estándar, en orden, con las softkeys
+  **Continue** y **Cancel**. Full 2-Port pide Open, Short y Load en el puerto 1 y en el 2 y el
+  Through. Simplificación: la normalización de reflexión usa el Short y la de transmisión el Through.
+- **Conexión física** (generador, pestaña *Kit Cal*): se elige el kit, el puerto y el extremo
+  roscado (Open, Short, Load, Through o el DUT del escenario). Si el estándar no es el que pide el
+  asistente, o el kit roscado no es el de Select Calkit, el FSH avisa y no avanza. Con un estándar
+  en la entrada RF no llega la señal del generador.
+- **Respuesta**: Open y Short con 5.27 mm de longitud eléctrica (el Open, además, con una capacidad
+  de borde de 12 fF): giran en sentido horario desde 1∠0° y 1∠180°. La carga tiene más de 40 dB de
+  pérdida de retorno. Por encima de su margen el kit deja de estar especificado (la carga se
+  desadapta). En el FSH4 (hasta 3.6 GHz) el FSH-Z29 cubre todo el margen, así que el aviso de
+  frecuencia del asistente no llega a salir.
+- **Hazlo por mí** (Configurar analizador) calibra sin el asistente y vuelve a conectar el DUT.

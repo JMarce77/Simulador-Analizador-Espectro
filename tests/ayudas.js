@@ -36,6 +36,23 @@
       String(numero).split('').forEach((c) => global.FSH4Menus.escribir(c));
       global.FSH4Menus.confirmar(unidad || 'ENTER');
     },
+    // Completa el asistente de calibracion abierto (manual 9.2.1.3): confirma el kit, rosca
+    // en el generador cada estandar que pide, pulsa Continue y al final vuelve a poner el DUT
+    completarCal() {
+      const S = global.FSH4Senal;
+      const Mo = global.FSH4Modos;
+      const kit = Mo.ajustes().NA.cfg.calKit;
+      if (!Mo.asistenteCal()) throw new Error('no hay asistente de calibracion abierto');
+      A.sk(5);                                     // Continue: confirma el kit
+      let vueltas = 0;
+      while (Mo.asistenteCal() && vueltas++ < 20) {
+        const a = Mo.asistenteCal();
+        const p = a.pasos[a.paso];
+        S.fijarConexionCal({ kit, estandar: p.estandar, puerto: p.puerto || 1 });
+        A.sk(5);
+      }
+      S.fijarConexionCal({ estandar: '' });
+    },
     menu(clave) {
       global.FSH4Menus.aplicarMenu(clave);
     },
