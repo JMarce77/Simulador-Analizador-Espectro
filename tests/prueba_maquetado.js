@@ -61,6 +61,22 @@
       C().ajustar(document.getElementById('gen-panel'));
       esperar(document.getElementById('gen-panel').classList.contains('abierto'), 'abre el generador');
       esperar(!ayuda.classList.contains('abierto'), 'y cierra la ayuda: solo cabe una hoja');
+
+      // En la hoja baja nada se aplasta: el display FREQ / LEVEL se ve entero y la hoja se desplaza
+      const gen = document.getElementById('gen-panel');
+      gen.style.transition = 'none';                // sin la animación de la altura
+      try {
+        window.FSH4Generador.pintarPanel();
+        window.dispatchEvent(new Event('resize'));   // el panel toma la zona de la hoja
+        const cuerpo = gen.querySelector('.gen-body');
+        const alto = Math.round(cuerpo.getBoundingClientRect().height);
+        esperar(alto <= C().zonaPanel().height + 1, `la hoja del generador cabe en su zona (${alto} de ${C().zonaPanel().height} px)`);
+        const display = gen.querySelector('.gen-display');
+        esperar(display.clientHeight >= display.scrollHeight - 1, `display del generador entero (${display.clientHeight} de ${display.scrollHeight} px)`);
+        esperar(cuerpo.scrollHeight > cuerpo.clientHeight, 'el contenido sobrante se ve desplazando la hoja');
+      } finally {
+        gen.style.transition = '';
+      }
     });
   });
 
