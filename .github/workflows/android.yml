@@ -1,0 +1,49 @@
+# Copia la app web (carpeta app/) a la raíz del repositorio de Android en cada push a main que
+# cambie app/. Así su GitHub Pages (la PWA que se instala en la tableta o el móvil) se actualiza sola.
+#
+# Necesita el secreto ANDROID_DEPLOY_KEY: clave privada SSH cuya parte pública está añadida, con
+# permiso de escritura, como «Deploy key» del repositorio JMarce77/Simulador_Analizador_de_Espectro_Android.
+name: Actualizar repositorio Android
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: origen
+
+      - uses: actions/checkout@v4
+        with:
+          repository: JMarce77/Simulador_Analizador_de_Espectro_Android
+          ssh-key: ${{ secrets.ANDROID_DEPLOY_KEY }}
+          path: destino
+
+      - name: Copiar app/ y publicar si hay cambios
+        working-directory: destino
+        run: |
+          # Lo propio del repositorio de Android (.git, .gitattributes) se conserva
+          rsync -a --delete --exclude '.git/' --exclude '.gitattributes' ../origen/app/ ./
+          git add -A
+          if git diff --cached --quiet; then
+            echo "El repositorio de Android ya está al día."
+            exit 0
+          fi
+          version=$(grep -oP "VERSION\s*=\s*'\K[^']+" js/utilidades.js || echo '?')
+          git config user.name 'JMarce77'
+          git config user.email '210909532+JMarce77@users.noreply.github.com'
+          git commit -m "App v${version} (${GITHUB_SHA::7} de ${GITHUB_REPOSITORY})"
+          git push
