@@ -113,7 +113,7 @@ Logs: [`audit-logs/npm-audit.log`](audit-logs/npm-audit.log), [`audit-logs/npm-a
 
 | # | Hallazgo | Impacto | Recomendación |
 |---|---|---|---|
-| W1 | Los enlaces al manual apuntan a `../docs/FSH_OperatingManual_en_FW3.60~1.pdf`. Ese fichero está fuera de `app/` y además en `.gitignore`. | En la versión publicada (GitHub Pages / PWA) los enlaces «Manual x.y · p. N» dan error 404. En Electron y en local sí funcionan. | Ocultar los enlaces si el PDF no existe (con un `HEAD` al cargar), o indicar en la ayuda que el manual solo está en la app de escritorio. El PDF es de terceros, así que no conviene publicarlo. |
+| W1 | Los enlaces al manual apuntan a `../docs/FSH_OperatingManual_en_FW3.60~1.pdf`. Ese fichero está fuera de `app/` y además en `.gitignore`. | En la versión publicada (GitHub Pages / PWA) los enlaces «Manual x.y · p. N» dan error 404. En Electron y en local sí funcionan. | ✅ **Corregido en 1.3.2:** al cargar por http(s) se comprueba con un `HEAD` si existe el PDF local; si no existe, los enlaces van a la misma edición en la web oficial (`scdn.rohde-schwarz.com/.../FSH_OperatingManual_en_FW3.60~1.pdf`, 14 413 671 bytes, igual que la copia local), con la misma `#page`. El PDF de terceros sigue sin publicarse. |
 | W2 | El repositorio no tiene remoto configurado. | El workflow no se ejecuta nunca. | Es informativo: publicarlo es decisión del autor. |
 
 ## 6. Build y repositorio
@@ -140,7 +140,7 @@ Logs: [`audit-logs/npm-audit.log`](audit-logs/npm-audit.log), [`audit-logs/npm-a
 |---|---|---|
 | ~~Alta~~ ✅ | ~~Subir Electron a ≥ 45.6.1, regenerar el instalador y probar el visor de PDF (4.3)~~ Hecho en 1.3.1 | Medio |
 | ~~Media~~ ✅ | ~~`npm audit fix` sin `--force` (4.3)~~ Hecho en 1.3.1 | Bajo |
-| Media | Enlaces al manual en la versión web: ocultarlos o avisar si no hay PDF (W1) | Bajo |
+| ~~Media~~ ✅ | ~~Enlaces al manual en la versión web (W1)~~ Hecho en 1.3.2: van al PDF oficial de Rohde & Schwarz | Bajo |
 | Media | Comprobar el PDF antes de `npm run dist` (B1) | Bajo |
 | Baja | Limitar `will-navigate` y `abrirPdf` a las carpetas de la app (E1, E2) | Bajo |
 | Baja | Herramientas de desarrollo solo sin empaquetar (E3) | Bajo |

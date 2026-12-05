@@ -102,5 +102,8 @@ Los enlaces de la ayuda apuntan a `docs/FSH_OperatingManual_en_FW3.60~1.pdf`, el
 operación de Rohde & Schwarz. Es un documento de terceros y no se guarda en el repositorio:
 descárgalo de la web del fabricante y colócalo en `docs/` con ese nombre.
 
+Si la página se sirve sin ese fichero (por ejemplo, la versión publicada en GitHub Pages), los
+enlaces abren la misma edición del manual en la web de Rohde & Schwarz, en la misma página.
+
 R&S y FSH son marcas de Rohde & Schwarz. Este simulador es un proyecto de formación
 independiente.

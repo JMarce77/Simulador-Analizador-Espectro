@@ -41,18 +41,41 @@
   }
 
   // ---------- Manual ----------
+  // El PDF local (docs/) no está en el sitio publicado (GitHub Pages, app instalada desde la web):
+  // allí los enlaces van a la misma edición en la web de Rohde & Schwarz.
+  //   file:   (app de escritorio, página abierta desde el disco): siempre el local
+  //   http(s): se comprueba una vez si el servidor tiene el local; si no, el del fabricante
+  let manualWeb = false;
+  function comprobarManual() {
+    if (!/^https?:$/.test(global.location.protocol) || !global.fetch) return;
+    global.fetch(encodeURI(T().PDF), { method: 'HEAD', cache: 'no-store' })
+      .then((r) => r.ok && /pdf/i.test(r.headers.get('content-type') || 'pdf'))
+      .catch(() => false)
+      .then((hayLocal) => { if (!hayLocal) usarManualWeb(true); });
+  }
+  function usarManualWeb(web) {
+    manualWeb = !!web;
+    firma = '';
+    actualizar();
+  }
+  function urlManual(pagina) {
+    const base = manualWeb ? T().PDF_WEB : encodeURI(T().PDF);
+    return pagina ? `${base}#page=${pagina}` : base;
+  }
+  const DONDE_MANUAL = () => (manualWeb ? ' · en la web de Rohde & Schwarz' : '');
+
   // Apartado del manual: titulo, pagina impresa y enlace al PDF en su pagina
   function seccion(num) {
     const s = T().SECCIONES[num];
     if (!s) return null;
-    return { num, titulo: s[0], paginaPdf: s[1], pagina: s[1] - 2, url: `${encodeURI(T().PDF)}#page=${s[1]}` };
+    return { num, titulo: s[0], paginaPdf: s[1], pagina: s[1] - 2, url: urlManual(s[1]) };
   }
   function enlaceManual(num) {
     const s = seccion(num);
     if (!s) return num ? el('span', { class: 'ay-ref', text: `Manual ${num}` }) : null;
     return el('a', {
       class: 'ay-ref', href: s.url, target: '_blank', rel: 'noopener',
-      title: `${s.titulo} (página ${s.pagina} del manual)`, text: `Manual ${s.num} · p. ${s.pagina}`
+      title: `${s.titulo} (página ${s.pagina} del manual${DONDE_MANUAL()})`, text: `Manual ${s.num} · p. ${s.pagina}`
     });
   }
 
@@ -221,9 +244,9 @@
     cuerpo.appendChild(el('h5', { class: 'ay-sub', text: 'Softkeys en pantalla' }));
     cuerpo.appendChild(lista);
     cuerpo.appendChild(el('p', { class: 'ay-nota' }, [
-      el('a', { href: encodeURI(T().PDF), target: '_blank', rel: 'noopener', text: 'Manual completo (PDF)' }),
+      el('a', { href: urlManual(), target: '_blank', rel: 'noopener', title: `Manual de operación del R&S FSH${DONDE_MANUAL()}`, text: 'Manual completo (PDF)' }),
       ' · ',
-      el('a', { href: `${encodeURI(T().PDF)}#page=372`, target: '_blank', rel: 'noopener', text: 'Índice de menús (cap. 13)' })
+      el('a', { href: urlManual(372), target: '_blank', rel: 'noopener', text: 'Índice de menús (cap. 13)' })
     ]));
   }
 
@@ -823,6 +846,7 @@
   if (global.document) {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', construir);
     else construir();
+    comprobarManual();
   }
 
   global.FSH4Ayuda = {
@@ -834,6 +858,9 @@
     practica,
     teclasPaso: (paso) => teclasPaso(paso, contexto()),
     buscar,
-    seccion
+    seccion,
+    urlManual,
+    manualWeb: () => manualWeb,
+    usarManualWeb
   };
 })(window);

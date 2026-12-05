@@ -22,6 +22,29 @@
     esperar(/#page=233$/.test(s.url) && /FSH_OperatingManual/.test(s.url), 'enlace al PDF en su pagina: ' + s.url);
   });
 
+  prueba('Ayuda: sin el PDF local, los enlaces van al manual en la web del fabricante', () => {
+    // Abierta desde el disco (como en estas pruebas y en la app de escritorio): el PDF local
+    esperar(!Ay().manualWeb(), 'con file: se usa el PDF local');
+    esperar(/^\.\.\/docs\/FSH_OperatingManual_en_FW3\.60~1\.pdf#page=87$/.test(Ay().urlManual(87)), 'local: ' + Ay().urlManual(87));
+    // Sitio publicado sin el PDF: la misma edición en scdn.rohde-schwarz.com, en la misma página
+    Ay().usarManualWeb(true);
+    try {
+      igual(Ay().seccion('5.1.8').url, `${Tx().PDF_WEB}#page=87`, 'apartado 5.1.8 en la web');
+      esperar(/^https:\/\/scdn\.rohde-schwarz\.com\/.*\/FSH_OperatingManual_en_FW3\.60~1\.pdf$/.test(Tx().PDF_WEB), 'URL oficial del fabricante');
+      igual(Tx().PDF_WEB.split('/').pop(), Tx().PDF.split('/').pop(), 'misma edición que el PDF local');
+      Ay().abrir('ayuda');
+      Ay().actualizar();
+      const enlaces = Array.from(document.querySelectorAll('#ay-panel a[href*=".pdf"]'));
+      esperar(enlaces.length > 0, 'la ayuda tiene enlaces al manual');
+      igual(enlaces.filter((a) => a.getAttribute('href').indexOf(Tx().PDF_WEB) !== 0).length, 0, 'todos los enlaces van a la web');
+      esperar(enlaces.some((a) => /web de Rohde/.test(a.title)), 'el título avisa de que se abre en la web del fabricante');
+    } finally {
+      Ay().usarManualWeb(false);
+      Ay().cerrar();
+    }
+    esperar(/^\.\.\/docs\//.test(Ay().seccion('5.1.8').url), 'vuelve al PDF local');
+  });
+
   prueba('Ayuda: cada softkey de cada menu tiene su explicacion', () => {
     const faltan = [];
     const sinMenu = [];

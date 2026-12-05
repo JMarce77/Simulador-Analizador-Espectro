@@ -33,8 +33,10 @@ Las pruebas (`tests\ejecutar.ps1`) avisan si la página carga un fichero que `sw
 
 ## Limitaciones
 
-- Los enlaces al manual (`Manual x.y · p. N`) apuntan al PDF local: en el sitio publicado no
-  estará, salvo que lo sustituyas por la descarga oficial del fabricante.
+- Los enlaces al manual (`Manual x.y · p. N`) abren el PDF oficial en la web de Rohde & Schwarz
+  (el sitio publicado no incluye el PDF local). Hace falta conexión, y Chrome para Android
+  descarga los PDF en lugar de mostrarlos, así que no salta a la página citada: está indicada
+  en el propio enlace (`p. N`).
 - La interfaz está pensada para pantallas grandes: en tableta horizontal se ve bien; en un
   móvil la carcasa queda pequeña y los paneles laterales ocupan casi toda la pantalla.
 - Por la wifi de casa (`http://IP-del-PC:8765`) se puede abrir, pero no instalar: no es https.
