@@ -286,4 +286,23 @@
     cerca(h2.potenciaDbm, tono.potenciaDbm + Number(tono.armonicosDbc[0]) + S().cadenaRx().gananciaDbi, 0.01, 'H2 con la ganancia del eje');
     G().restaurarTodo();
   });
+
+  prueba('Configurar analizador enciende la salida RF y avisa de lo que cambia la traza', () => {
+    G().restaurar('tdt-amplificador');
+    G().seleccionar('tdt-amplificador');
+    S().fijarSalidaRf(false);   // estado guardado en otro dispositivo
+    let r = G().aplicarSugerencia();
+    esperar(S().salidaRf(), 'la salida RF queda encendida');
+    esperar(/salida RF encendida/.test(r) && !/Atención/.test(r), r);
+    A.emisor('Ruido amplificador TDT').apagado = true;
+    S().notificarCambio();
+    r = G().aplicarSugerencia();
+    esperar(/«Ruido amplificador TDT» está apagada/.test(r), `avisa de la señal apagada: ${r}`);
+    esperar(/Restaurar escenario/.test(r), `y de que el escenario no es el original: ${r}`);
+    S().fijarCadenaRx({ bypass: false });
+    esperar(/BPF-1/.test(G().aplicarSugerencia()), 'avisa del filtro activado');
+    S().fijarCadenaRx({ bypass: true });
+    G().restaurar('tdt-amplificador');
+    igual(G().aplicarSugerencia(), 'Analizador configurado.', 'sin avisos con el escenario original');
+  });
 })();
