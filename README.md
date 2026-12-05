@@ -15,6 +15,8 @@ Es una página web sin dependencias: HTML, CSS y JavaScript, sin compilar y sin 
 - **Generador RF** (panel derecho): 30 escenarios. Incluyen emisoras, telefonía, interferencias,
   cables, antenas y latiguillos. Cada escenario indica cómo conectar el equipo y qué lectura
   esperar.
+- **Pantallas:** en PC y tableta horizontal, paneles laterales; en vertical (móvil o tableta),
+  la carcasa arriba y los paneles como hoja inferior, con una barra para abrirlos.
 - **Ayuda y práctica** (panel izquierdo):
   - explica cada tecla y menú, con enlace a su página del manual;
   - guía las medidas paso a paso, resaltando la tecla que toca pulsar.

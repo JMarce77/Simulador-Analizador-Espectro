@@ -802,9 +802,16 @@
   // de la carcasa (FSH4Carcasa), no la del momento: la carcasa se anima al abrir los paneles.
   function ajustarAlAnalizador() {
     if (!panel) return;
-    const g = global.FSH4Carcasa && global.FSH4Carcasa.geometria();
+    // Zona del panel según la pantalla: junto a la carcasa, hoja inferior (móvil) o todo el alto
+    const C = global.FSH4Carcasa;
+    if (C && C.zonaPanel) {
+      const z = C.zonaPanel();
+      panel.style.top = `${z.top}px`;
+      panel.style.height = `${z.height}px`;
+      return;
+    }
     const carcasa = document.getElementById('rs-fsh4-chassis');
-    const r = g || (carcasa && carcasa.getBoundingClientRect());
+    const r = carcasa && carcasa.getBoundingClientRect();
     if (!r || r.height < 100) return;
     panel.style.top = `${Math.max(0, r.top)}px`;
     panel.style.height = `${Math.min(window.innerHeight, r.height)}px`;

@@ -37,6 +37,11 @@ Las pruebas (`tests\ejecutar.ps1`) avisan si la página carga un fichero que `sw
   (el sitio publicado no incluye el PDF local). Hace falta conexión, y Chrome para Android
   descarga los PDF en lugar de mostrarlos, así que no salta a la página citada: está indicada
   en el propio enlace (`p. N`).
-- La interfaz está pensada para pantallas grandes: en tableta horizontal se ve bien; en un
-  móvil la carcasa queda pequeña y los paneles laterales ocupan casi toda la pantalla.
+- **En vertical** (móvil o tableta) la carcasa ocupa el ancho de la pantalla y abajo hay una
+  barra con «Ayuda · Práctica» y «Generador RF». Cada panel se abre como hoja inferior, debajo de
+  la carcasa, para poder pulsar las teclas mientras se lee la guía (uno cada vez).
+- **En horizontal** se usan los paneles laterales, como en el PC. En un móvil en horizontal la
+  carcasa queda pequeña: es más cómodo en vertical.
+- En un móvil las teclas son pequeñas (el frontal es el del equipo real, a escala). Si hace
+  falta, se puede ampliar con dos dedos.
 - Por la wifi de casa (`http://IP-del-PC:8765`) se puede abrir, pero no instalar: no es https.

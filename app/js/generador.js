@@ -1012,9 +1012,16 @@
   // medida final de la carcasa (FSH4Carcasa): se anima al abrir y cerrar los paneles.
   function ajustarAlAnalizador() {
     if (!panel) return;
-    const g = global.FSH4Carcasa && global.FSH4Carcasa.geometria();
+    // Zona del panel según la pantalla: junto a la carcasa, hoja inferior (móvil) o todo el alto
+    const C = global.FSH4Carcasa;
+    if (C && C.zonaPanel) {
+      const z = C.zonaPanel();
+      panel.style.top = `${z.top}px`;
+      panel.style.height = `${z.height}px`;
+      return;
+    }
     const carcasa = document.getElementById('rs-fsh4-chassis');
-    const r = g || (carcasa && carcasa.getBoundingClientRect());
+    const r = carcasa && carcasa.getBoundingClientRect();
     if (!r || r.height < 100) return;
     panel.style.top = `${Math.max(0, r.top)}px`;
     panel.style.height = `${Math.min(window.innerHeight, r.height)}px`;
@@ -1060,6 +1067,7 @@
     // Al volver a pintar se conserva el scroll de la pestaña abierta (si no, salta arriba)
     const paginaPrevia = cuerpo.querySelector('.gen-pagina.activa');
     const scrollPrevio = paginaPrevia ? { clave: paginaPrevia.dataset.pagina, top: paginaPrevia.scrollTop } : null;
+    const scrollCuerpo = cuerpo.scrollTop;   // en el móvil se desplaza toda la hoja, no la pestaña
     cuerpo.innerHTML = '';
     const id = S().idEscenario();
     const entrada = entradaCatalogo(id);
@@ -1238,6 +1246,7 @@
       el('span', { class: 'gen-conector' }, [el('i', { class: 'gen-conector-n' }), el('span', { text: 'RF OUT 50 Ω' })])
     ]));
     if (scrollPrevio && scrollPrevio.clave === pestanaActiva && paginas[pestanaActiva]) paginas[pestanaActiva].scrollTop = scrollPrevio.top;
+    if (scrollCuerpo) cuerpo.scrollTop = scrollCuerpo;
     actualizarGuia();
     pintarLectura();
   }
