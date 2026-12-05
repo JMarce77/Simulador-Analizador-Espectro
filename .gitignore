@@ -14,3 +14,8 @@ desktop.ini
 # App de escritorio (Electron): dependencias y paquetes generados
 node_modules/
 dist/
+
+# Ficheros de la auditoría que no se publican: captura del manual de R&S (documento de terceros)
+# y logs del instalador con rutas de la carpeta de usuario
+audit-logs/humo-visor-pdf.png
+audit-logs/npm-dist-*.log

@@ -162,9 +162,9 @@ Logs: [`audit-logs/npm-audit.log`](audit-logs/npm-audit.log), [`audit-logs/npm-a
 | `audit-logs/npm-audit-fix.log` | Salida de `npm audit fix` |
 | `audit-logs/npm-install-electron.log`, `electron-install-js.log` | Instalación de Electron 45.6.1 |
 | `audit-logs/humo-electron.js` / `.log` | Prueba de humo de la app de escritorio con Electron 45 |
-| `audit-logs/humo-ventana.png`, `humo-visor-pdf.png` | Capturas de la ventana principal y del visor del manual |
+| `audit-logs/humo-ventana.png`, `humo-visor-pdf.png` | Capturas de la ventana principal y del visor del manual (la del manual, solo en local: es un documento de terceros) |
 | `audit-logs/npm-audit-despues.log` | `npm audit` después de las correcciones |
-| `audit-logs/npm-test-1.3.1.log`, `npm-dist-1.3.1.log` | Pruebas e instalador de la versión 1.3.1 |
+| `audit-logs/npm-test-1.3.1.log`, `npm-dist-1.3.1.log` | Pruebas e instalador de la versión 1.3.1 (el del instalador, solo en local: contiene rutas de la carpeta de usuario) |
 
 ## 10. Correcciones aplicadas (v1.3.1)
 
