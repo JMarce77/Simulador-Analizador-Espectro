@@ -130,6 +130,44 @@
     A.sk(1); A.traza();
   });
 
+  prueba('Espectrograma: escala de colores propia y límites en la traza (manual 5.1.11.3 y 5.2.8)', () => {
+    A.tecla('btn-preset');
+    A.modo(5, 'Interference Analyzer');
+    igual(E().spgmRefDbm, 30, 'referencia del espectrograma por defecto');
+    igual(E().spgmRangoDb, 150, 'rango del espectrograma por defecto');
+    A.tecla('btn-meas'); A.sk(5);
+    esperar(A.opciones().join('|').indexOf('Spectrogram Level Range') >= 0, 'menú Spectrogram Settings: ' + A.opciones().join(', '));
+    A.elegir('Spectrogram Reference Level'); A.teclear('60', 'GHz/-dBm');
+    A.tecla('btn-meas'); A.sk(5); A.elegir('Spectrogram Level Range'); A.teclear('40');
+    igual(E().spgmRefDbm, -60, 'referencia del espectrograma');
+    igual(E().spgmRangoDb, 40, 'rango del espectrograma');
+    A.tecla('btn-ampt'); A.teclear('20', 'GHz/-dBm');
+    igual(E().spgmRefDbm, -60, 'el Ref Level de AMPT no cambia la escala del espectrograma');
+    igual(E().referenciaDbm, -20, 'ni la escala del espectrograma el Ref Level');
+
+    // Upper Limit en la vista Spectrogram: se comprueba con la traza de arriba
+    A.tecla('btn-meas'); A.sk(1);
+    igual(window.FSH4Modos.ajustes().IA.cfg.vista, 'Spectrogram', 'vista Spectrogram');
+    A.tecla('btn-lines'); A.sk(1); A.elegir('Threshold'); A.teclear('150', 'GHz/-dBm');
+    E().limiteResultado = null;
+    A.traza();
+    igual(E().limiteResultado, 'Fail', 'todo el ruido supera -150 dBm');
+    A.tecla('btn-lines'); A.sk(1); A.elegir('Threshold'); A.teclear('20', 'MHz/dBm');
+    A.traza();
+    igual(E().limiteResultado, 'Pass', 'nada supera +20 dBm');
+    A.tecla('btn-lines'); A.sk(1); A.elegir('Unselect Limit');
+    A.traza();
+    igual(E().limiteResultado, null, 'sin límite no hay comprobación');
+
+    // Spectrum: el espectrograma de MEAS tiene el mismo menú
+    A.tecla('btn-preset');
+    A.tecla('btn-mode'); A.sk(0);
+    A.tecla('btn-meas'); A.sk(0); A.elegir('Spectrogram');
+    A.tecla('btn-meas'); A.sk(3);
+    esperar(A.opciones().join('|').indexOf('Spectrogram Reference Level') >= 0, 'Spectrum › Spectrogram › Spgm Settings');
+    A.tecla('btn-preset');
+  });
+
   prueba('Maps: pantalla de geoetiquetado', () => {
     A.modo(5, 'Maps');
     A.sk(2);

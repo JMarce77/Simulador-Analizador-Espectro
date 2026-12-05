@@ -14,6 +14,8 @@
     A.tecla('btn-span'); A.teclear('80', 'MHz/dBm');
     A.tecla('btn-bw'); A.sk(1); A.elegir('100 kHz');
     A.tecla('btn-ampt'); A.teclear('40', 'GHz/-dBm');
+    A.tecla('btn-meas'); A.sk(5); A.elegir('Spectrogram Reference Level'); A.teclear('40', 'GHz/-dBm');
+    A.tecla('btn-meas'); A.sk(5); A.elegir('Spectrogram Level Range'); A.teclear('100');
     A.tecla('btn-ampt'); A.sk(4); A.elegir('Preamp On');
   }
 

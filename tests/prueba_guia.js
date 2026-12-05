@@ -49,13 +49,15 @@
   prueba('Guia: seguirla con las teclas en Interference Analyzer', () => {
     G().seleccionar('tdt-amplificador');
     const total = G().guia().length;
-    igual(total, 6, 'pasos: modo, centro, span, RBW, ref, preamp');
+    igual(total, 7, 'pasos: modo, centro, span, RBW, ref, colores del espectrograma, preamp');
     A.tecla('btn-mode');
     A.modo(5, 'Interference Analyzer');
     A.tecla('btn-freq'); A.teclear('840', 'MHz/dBm');
     A.tecla('btn-span'); A.teclear('80', 'MHz/dBm');
     A.tecla('btn-bw'); A.sk(1); A.elegir('100 kHz');
     A.tecla('btn-ampt'); A.teclear('40', 'GHz/-dBm');
+    A.tecla('btn-meas'); A.sk(5); A.elegir('Spectrogram Reference Level'); A.teclear('40', 'GHz/-dBm');
+    A.tecla('btn-meas'); A.sk(5); A.elegir('Spectrogram Level Range'); A.teclear('100');
     A.tecla('btn-ampt'); A.sk(4); A.elegir('Preamp On');
     igual(pendientes(), '', 'pasos sin hacer');
   });
@@ -77,11 +79,11 @@
     G().seleccionar('tdt-amplificador');
     G().mostrarGuia(true);
     const lis = () => Array.from(document.querySelectorAll('#gen-panel .gen-guia .gen-paso'));
-    igual(lis().length, 6, 'pasos en el panel');
+    igual(lis().length, 7, 'pasos en el panel');
     igual(document.querySelectorAll('#gen-panel .gen-paso.siguiente').length, 1, 'un unico paso siguiente');
     G().aplicarSugerencia();
     G().pintarPanel();
-    igual(document.querySelectorAll('#gen-panel .gen-paso.hecho').length, 6, 'todos hechos');
+    igual(document.querySelectorAll('#gen-panel .gen-paso.hecho').length, 7, 'todos hechos');
     esperar(document.querySelector('#gen-panel .gen-guia-fin.hecho'), 'mensaje de analizador configurado');
     G().mostrarGuia(false);
     esperar(!document.querySelector('#gen-panel .gen-guia'), 'la guia se oculta');

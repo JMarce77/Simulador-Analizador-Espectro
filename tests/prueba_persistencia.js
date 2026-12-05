@@ -116,7 +116,7 @@
     igual(window.FSH4Senal.idEscenario(), 'importado-mi-tdt-de-prueba', 'queda seleccionado');
     igual(G().escenario().emisores.length, d.escenario.emisores.length, 'señales');
     igual(G().escenario().emisores[0].potenciaDbm, -33, 'potencia');
-    igual(G().guia().length, 6, 'la sugerencia viaja con el fichero');
+    igual(G().guia().length, 7, 'la sugerencia viaja con el fichero');
     esperar(Array.from(document.querySelectorAll('#gen-panel .gen-select option')).some((o) => o.textContent === 'Mi TDT de prueba'), 'aparece en el desplegable');
     // Se recuerda entre sesiones
     const alm = almacenMemoria();
