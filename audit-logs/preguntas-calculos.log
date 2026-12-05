@@ -1,0 +1,14 @@
+OK  WCDMA 3.84MHz/30kHz: calculado 21.072, en la pregunta 21
+OK  TDMA 1/8: calculado 9.031, en la pregunta 9
+OK  AM m=0.6: calculado 10.458, en la pregunta 10.5
+OK  Lelec 2/0.82: calculado 2.439, en la pregunta 2.44
+OK  RG58 5m: calculado 3.300, en la pregunta 3.3
+OK  XL 10nH 1GHz: calculado 62.832, en la pregunta 62.8
+OK  XC 2pF 1GHz: calculado -79.577, en la pregunta -79.6
+OK  VSWR 50/42: calculado 1.190, en la pregunta 1.19
+OK  VSWR 75/50: calculado 1.500, en la pregunta 1.5
+OK  RL VSWR2.3: calculado 8.091, en la pregunta 8.1
+OK  Adaptador 30/0.7: calculado 42.857, en la pregunta 42.9
+OK  IM3 2f1-f2: calculado 911.200, en la pregunta 911.2
+OK  Carson: calculado 7.000, en la pregunta 7
+OK  BLO 1950 exceso: calculado 5.000, en la pregunta 5

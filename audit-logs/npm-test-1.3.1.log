@@ -1,0 +1,197 @@
+﻿
+> simulador-fsh4@1.3.1 test
+> powershell -NoProfile -ExecutionPolicy Bypass -File tests/ejecutar.ps1
+
+OK         Auditoria 1: las cifras no se acumulan con un desplegable abierto
+OK         Auditoria 2: una sesion guardada danada no bloquea PRESET
+OK         Auditoria 3: la importacion rechaza valores que no son numeros o estan fuera de rango
+OK         Auditoria 4: dos nombres con el mismo id no se pisan
+OK         Auditoria 5: Save/Recall conserva Zero Span, lineas, limites y trazas
+OK         Auditoria 6: SWT minimo segun el span y listas RBW/VBW completas
+OK         Auditoria 7: tope de 100 datasets
+OK         Ayuda: todos los apartados citados existen y enlazan con su pagina del PDF
+OK         Ayuda: cada softkey de cada menu tiene su explicacion
+OK         Ayuda: modo, menu, campo de entrada, desplegable y buscador
+OK         Practica: pasos del escenario, tecla resaltada y avance al pulsarla
+OK         Modulacion FM: rayas de Bessel y nulo de la portadora con β = 2.405
+OK         Demodulacion en Marker Function: AM / FM, Time y Volume; apaga Noise y Counter
+OK         Demodulacion AM: tono de 1 kHz del transmisor AM si el RBW deja pasar las bandas laterales
+OK         Demodulacion FM: tono del walkie, silencio en AM y ruido del discriminador sin portadora
+OK         Demodulacion AM de una rafaga GSM: zumbido de 217 Hz
+OK         Formato de frecuencia de marcador (resolucion 100 Hz, manual)
+OK         Manual SWP Time: lo tecleado sustituye al valor actual
+OK         Al cargar arrancan apagados el analizador y la RF del generador; POWER enciende con la configuracion de fabrica
+OK         Manual SWP Time: aviso cuando el valor se ajusta al limite (ENTER = ns)
+OK         Barrido reproducible con la misma semilla
+OK         Marcadores: New Marker y lista encima del diagrama
+             · M1  2.0982381 GHz  -22.00 dBm
+             · D2  2.5556 MHz  -0.15 dB
+             · D3  2.1905 MHz  -0.44 dB  (activo)
+OK         View List off deja solo los marcadores 1 y 2
+OK         Un error al dibujar no congela la pantalla
+OK         DTF: el valor tecleado para el marcador es una distancia
+OK         SPAN: Full Span y Last Span (manual 5.2.1.5)
+OK         SPAN: al reducirlo hace zoom; los marcadores conservan su frecuencia
+OK         Softkeys sin implementar avisan en pantalla
+OK         PRESET conserva el modo activo y restablece sus ajustes (manual 3.3)
+OK         PRESET con Preset Dataset y Preset Mode "User Defined" (manual 3.3)
+OK         Dataset: guarda la traza y tiene un tamano contenido
+             · tamano: 14768 bytes (traza 12092)
+OK         DANL: cifras tipicas de la hoja de datos por bandas y con preamplificador
+OK         DANL medido en la traza: RBW 100 Hz, VBW 10 Hz, sin señal (condiciones de la hoja)
+OK         Detectores sobre ruido (manual 5.2.5.2): RMS estable con SWT largo, Max/Min Peak se separan, Auto Peak muestra ambos
+OK         RMS con SWT automatico: aviso para subir el SWT; con 8 veces mas, traza fina y 3 dB bajo Auto Peak
+OK         Ruido de fase: -110 dBc/Hz a 100 kHz de un tono de 0 dBm
+OK         Intermodulacion propia: TOI +15 dBm y la prueba del atenuador (10 dB -> 20 dB)
+OK         Armonicos propios: SHI +40 dBm por debajo de 1.5 GHz
+OK         Compresion: un tono de +10 dBm con 0 dB de atenuacion se lee bajo y avisa RF OVLD
+OK         IF OVLD: una portadora muy por encima del nivel de referencia
+OK         ACLR: con poca atenuacion el propio analizador empeora la medida
+OK         Noise Marker (manual 5.2.6.8): el DANL en dBm/Hz con cualquier detector
+OK         Frequency Count (manual 5.2.6.8): frecuencia real del tono con 0.1 Hz o 0.1 mHz; simbolo C
+OK         Frequency Count: con menos de 20 dB de S/N el ruido mueve la lectura
+OK         Catalogo: 30 escenarios (29 casos y el laboratorio libre) y panel lateral
+OK         Catalogo: la sugerencia de cada escenario configura el analizador
+             · laboratorio-libre: Analizador configurado -> SPECTRUM 1 GHz / 1 MHz, -117.5..-30.3
+             · wcdma-2100: Analizador configurado -> SPECTRUM 2.1 GHz / 10 MHz, -75.2..-22.0
+             · emplazamiento-multibanda: Analizador configurado -> SPECTRUM 1.75 GHz / 2000 MHz, -66.2..-17.8
+             · tdt-amplificador: Analizador configurado -> IA 0.84 GHz / 80 MHz, -109.2..-35.0
+             · repetidor-ilegal-900: Analizador configurado -> IA 0.8975 GHz / 50 MHz, -113.2..-37.2
+             · inhibidor: Analizador configurado -> IA 2.14 GHz / 80 MHz, -66.5..-10.3
+             · tdt-canal48-lte700: Analizador configurado -> SPECTRUM 0.705 GHz / 50 MHz, -83.3..-27.1
+             · srd-868: Analizador configurado -> IA 0.86 GHz / 30 MHz, -113.4..-30.7
+             · fwa-3500: Analizador configurado -> SPECTRUM 3.5 GHz / 150 MHz, -77.7..-37.8
+             · pim-900: Analizador configurado -> SPECTRUM 0.8975 GHz / 40 MHz, -110.5..-40.0
+             · cable-agua: Analizador configurado -> DTF 2.14 GHz / 400 MHz, -88.7..-11.0
+             · cable-danado: Analizador configurado -> DTF 2.14 GHz / 400 MHz, -83.9..-8.0
+             · ruido-fuente-conmutada: Analizador configurado -> SPECTRUM 0.78 GHz / 180 MHz, -108.0..-41.9
+             · gsm-tdma: Analizador configurado -> SPECTRUM 0.9024 GHz / 1 MHz, -95.3..-10.9
+             · am-profundidad: Analizador configurado -> SPECTRUM 0.125 GHz / 0.005 MHz, -103.2..-25.0
+             · fm-pmr446: Analizador configurado -> SPECTRUM 0.44600625 GHz / 0.02 MHz, -115.8..-36.5
+             · bts-espurias: Analizador configurado -> SPECTRUM 1.8000045 GHz / 3599.991 MHz, -97.2..-24.0
+             · smith-patrones: Analizador configurado -> NA 1.8 GHz / 3400 MHz, -2.6..2.0
+             · smith-rl-serie: Analizador configurado -> NA 1.75 GHz / 2500 MHz, -10.4..-1.1
+             · smith-rc-serie: Analizador configurado -> NA 1.75 GHz / 2500 MHz, -11.8..-1.4
+             · smith-rc-paralelo: Analizador configurado -> NA 1.75 GHz / 2500 MHz, -9.2..-4.3
+             · smith-antena: Analizador configurado -> NA 2.14 GHz / 600 MHz, -21.3..-4.0
+             · smith-cable-75: Analizador configurado -> NA 0.5 GHz / 800 MHz, -21.8..-10.0
+             · smith-tdt-75: Analizador configurado -> NA 0.63 GHz / 320 MHz, -11.8..-10.9
+             · smith-filtro: Analizador configurado -> NA 2.14 GHz / 200 MHz, -20.1..0.0
+             · smith-red-l: Analizador configurado -> NA 1 GHz / 600 MHz, -8.4..-6.4
+             · smith-adaptador: Analizador configurado -> NA 1.8 GHz / 3400 MHz, -9.7..-9.4
+             · latiguillo-bueno: Analizador configurado -> NA 1.8 GHz / 3400 MHz, -0.5..-0.0
+             · latiguillo-rg58: Analizador configurado -> NA 1.8 GHz / 3400 MHz, -6.2..-1.1
+             · latiguillo-aplastado: Analizador configurado -> NA 1.8 GHz / 3400 MHz, -42.1..-9.5
+OK         Sugerencia en Spectrum no deja estandar de DigMod en la barra
+OK         TDT: el amplificador eleva el ruido en el enlace ascendente
+OK         PIM: IM3 sigue a las portadoras
+OK         Inhibidor: rompe la sincronizacion WCDMA solo mientras emite
+OK         Emplazamiento multibanda: DigMod sincroniza cada tecnologia
+OK         Cable con agua: DTF muestra la reflexion del punto mojado
+OK         Repetidor: la oscilacion deriva con el tiempo y es reproducible
+OK         Panel: anadir una senal y apagarla
+OK         Tecla RF ON/OFF: corta todas las señales sin tocar sus casillas y se guarda con la sesion
+OK         Filtro BPF-1: respuesta, perdida de insercion, recorte de la señal y BYPASS
+OK         Antena Yagi: suma su ganancia a todas las señales
+OK         BPF-1 como DUT del analizador de redes y visto por el DTF
+OK         Yagi: diagrama de radiacion y apuntamiento hacia el interferente
+OK         Yagi: los armonicos llegan de la misma direccion que su portadora
+OK         Laboratorio libre: empieza con un tono y propone como verlo
+OK         Laboratorio libre: la sugerencia se adapta a la señal elegida
+OK         Guia: "Configurar analizador" completa todos los pasos
+OK         Guia: seguirla con las teclas en Interference Analyzer
+OK         Guia: seguirla con las teclas en Distance to Fault
+OK         Guia: el panel marca los pasos hechos y el siguiente
+OK         Itinerario: los niveles recogen cada escenario del catálogo una sola vez
+OK         Itinerario: seguir la guía con las teclas supera el escenario
+OK         Itinerario: «Hazlo por mí» no cuenta hasta que se repite con las teclas
+OK         Itinerario: un nivel se supera con todos sus escenarios y el progreso se guarda
+OK         Itinerario: la práctica lo muestra y elegir un escenario lo activa
+OK         Itinerario: el formato antiguo del progreso se lee como modo guiado
+OK         Modo con pistas: los pasos se desvelan poco a poco y las pistas quedan anotadas
+OK         Modo examen: sin ayudas, se corrige al entregar y guarda el tiempo
+OK         Modo examen: usar «Configurar analizador» lo anula
+OK         Kit: respuesta de Open, Short y Load (offset de 5.27 mm)
+OK         Kit: Select Calkit y asistente Full 1-Port que solo avanza con el estandar correcto
+OK         Kit: Cancel y otra tecla abandonan el asistente sin calibrar
+OK         Kit: lo roscado se ve en la traza, en Smith y corta la señal del generador
+OK         Kit: panel del generador con el kit, el puerto y el indicador del FSH4
+OK         Kit: practica guiada de la carta de Smith con el asistente y el DUT de nuevo
+OK         Latiguillo: perdida de insercion que crece con la raiz de f y retardo L / (vf·c)
+OK         Latiguillo: RG-58 de 5 m pierde mucho mas
+OK         Latiguillo aplastado: S11 riza y el DTF lo localiza a 0.7 m
+OK         Latiguillo: la sugerencia mide S21 calibrado Full 2-Port y la guia pide el Through
+OK         Latiguillo: pestaña DUT con longitud, perdida y el fallo
+OK         MEAS: la tecla abre el menu de la medida y Meas Mode lista las medidas
+OK         Zero Span: potencia en la frecuencia central frente al tiempo
+OK         Occupied BW: 99 % de una portadora WCDMA de 3.84 MHz
+OK         ACLR: canal y adyacentes de WCDMA, y comprobacion de limites
+OK         ACLR: la fuga del emisor (aclrDbc) es la que se mide en el canal adyacente de cada estandar
+OK         GSM y CDMA2000: bordes suaves; con canales casi pegados el faldon de la modulacion fija el ACLR
+OK         ACLR: varios canales de transmision y Power Display absoluto
+OK         Spectrum Emission Mask: pasa con la portadora sana y falla con fuga
+OK         Harmonic Distortion: armonicos del tono del laboratorio y THD
+OK         Spectrogram en Spectrum: una linea por barrido, Hold y Clear
+OK         La medida activa decide el menu de MEAS y se guarda en los datasets
+OK         TDMA Power: rafaga GSM en Zero Span con disparo de video
+OK         TDMA Power: Free Run, Trigger Delay y salida al teclear un span
+OK         Rafagas TDMA en Spectrum: cada punto ve la rafaga en su instante; Max Hold la completa
+OK         AM Modulation Depth: portadora y bandas laterales de un tono al 60 %
+OK         AM Modulation Depth: Adjust Settings centra la portadora y ajusta span y RBW
+OK         Spurious Emission: rangos con su RBW, limite de -13 dBm y la fuga del oscilador local
+OK         MODE: menu con los seis modos
+OK         NA: S21 sin y con calibracion
+OK         NA: formatos VSWR, Smith, Mag+Phase, Group Delay, voltimetro
+OK         NA: AMPT propio y ajustes conservados al cambiar de modo
+OK         DTF: reflexiones del cable y modelo de cable
+OK         DTF: submodos Reflection y Spectrum
+OK         Power Meter: lectura, referencia y preamplificador
+OK         Preamp de Power Meter no pasa a Spectrum
+OK         Receiver: frecuencia fija y scan
+OK         Interference Analyzer: espectrograma y modo diferencia
+OK         Maps: pantalla de geoetiquetado
+OK         DigMod WCDMA: metricas y todas las vistas
+             · P=-3.7 dBm  EVM=3.09 %  SINR=53.5 dB
+OK         DigMod Spectrum Overview: cabecera y pie de Spectrum (manual 11.2)
+OK         DigMod LTE sin portadora LTE: no sincroniza
+OK         Tecla sin funcion en el modo: aviso y menu intacto
+OK         Vuelta a Spectrum recupera frecuencia y span
+OK         Dataset guardado recuerda el modo
+OK         Persistencia: las pruebas no cargan ni guardan la sesion real
+OK         Persistencia: recupera analizador, datasets, preferencias y generador
+OK         Persistencia: solo guarda los escenarios del catalogo que se han modificado
+OK         Persistencia: lo guardado que no sirve se descarta y arranca limpio
+OK         Persistencia: "Borrar lo guardado" vuelve al estado inicial
+OK         Escenario JSON: exportar e importar conserva las señales y la guia
+OK         Escenario JSON: los ficheros no validos se rechazan con un motivo
+OK         Preguntas: cada escenario del itinerario tiene 2 o 3 preguntas bien formadas
+OK         Preguntas: corrige opciones y números con tolerancia y coma decimal
+OK         Preguntas: aparecen al terminar el escenario y guardan el mejor resultado
+OK         Smith: solo para medidas vectoriales de reflexion (manual 9.5.1)
+OK         Smith: el marcador sigue a la tecla MARKER y a su frecuencia
+OK         Smith: Marker Mode con los 7 formatos del manual y R + jX por defecto
+OK         Smith: valores de los formatos de marcador y conversion a L o C
+OK         Smith: Ref Impedance se teclea en Marker Mode (1 mΩ a 10 kΩ)
+OK         Smith: zoom 2x/4x/8x con Move X/Y y Zoom Active (TRACE > Zoom)
+OK         Escenarios Smith: la sugerencia pone S11 en Smith Chart y calibra (salvo los patrones)
+OK         Patrones: corto, abierto y carga en -1, +1 y 0 (con 5.27 mm de offset)
+OK         Cargas R-L y R-C en serie y R ∥ C: lectura en L, C y admitancia
+OK         Antena: mejor adaptacion cerca de 2.14 GHz
+OK         Cable de 75 Ω: la espiral se centra con Ref Impedance = 75 Ω
+OK         TDT 75 Ω: desadaptada en 50 Ω y adaptada en 75 Ω
+OK         Reto de la red L: 7.16 nH y 3.18 pF adaptan 25 - j20 Ω a 1 GHz; el panel lo indica
+OK         Offset Length Port 1: el adaptador de 3 cm deja de girar la traza (manual 9.2.1.3)
+OK         Importar: un DUT de carga con un modelo desconocido se rechaza
+OK         Transductores: tablas, interpolacion y valor 0 fuera de rango (manual 5.4.3)
+OK         Transductor HL223: el eje pasa a dBµV/m y el Ref Level se desplaza (manual 5.4.1 y 5.4.2)
+OK         Transductor secundario: solo en dB, se suma al primario y no cambia la unidad
+OK         Factor de antena de la Yagi: la intensidad de campo no depende de la ganancia
+OK         Utilidades: lectura de frecuencias
+OK         Utilidades: formatos de frecuencia de cada contexto
+OK         Utilidades: niveles y unidades del eje
+OK         Teclas de unidad: ENTER usa la unidad mas pequeña (manual 3.2.2)
+OK         Modos: ENTER en un campo de frecuencia o tiempo toma Hz / ns
+OK         Estado sin campos muertos
+RESUMEN total=155 ok=155 fallos=0 pendientes=0
+OK         sw.js guarda todos los ficheros de la pagina (uso sin conexion)
+OK         version 1.3.1 igual en utilidades.js y package.json

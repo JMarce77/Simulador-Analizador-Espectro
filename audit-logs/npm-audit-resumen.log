@@ -1,0 +1,14 @@
+@electron/asar moderate False via: ['glob'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+@electron/universal moderate False via: ['@electron/asar', 'minimatch'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+app-builder-lib moderate False via: ['@electron/asar', '@electron/universal'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+dmg-builder moderate False via: ['app-builder-lib'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+electron high True via: ['Electron drops inherited HTML sandbox restrictions for popup', 'Electron: Windows opened from a sandboxed top-level document'] fix: {'name': 'electron', 'version': '45.6.1', 'isSemVerMajor': True}
+electron-builder moderate True via: ['app-builder-lib', 'dmg-builder'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+electron-builder-squirrel-windows moderate False via: ['app-builder-lib', 'electron-winstaller'] fix: True
+electron-winstaller moderate False via: ['@electron/asar', 'temp'] fix: True
+extract-zip high False via: ['extract-zip unvalidated symlink path traversal', 'extract-zip allows arbitrary file writes through symlink arc'] fix: {'name': 'electron', 'version': '45.6.1', 'isSemVerMajor': True}
+glob moderate False via: ['Glob: Absolute `ignore` pattern silently bypassed when `root'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+minimatch moderate False via: ['minimatch has potential denial of service via globparts ampl', 'minimatch: minimatch.escape() output matches more or less th'] fix: {'name': 'electron-builder', 'version': '25.1.0', 'isSemVerMajor': True}
+rimraf moderate False via: ['glob'] fix: True
+tar high False via: ['node-tar UnpackSync never completes sync-stream extraction a', "node-tar: Symlink containment bypass via nested symlink + '."] fix: True
+temp moderate False via: ['rimraf'] fix: True

@@ -1,0 +1,25 @@
+== eval/Function/innerHTML/document.write/insertAdjacentHTML/outerHTML=
+app/js/ayuda.js:63:    d.innerHTML = tab.innerHTML.replace(/-<br\s*\/?>/gi, '').replace(/<br\s*\/?>/gi, ' ');
+app/js/generador.js:1063:    cuerpo.innerHTML = '';
+app/js/generador.js:1301:    ol.innerHTML = '';
+app/js/menus.js:1770:      hwRef.innerHTML = `${conOffset ? puntoRojo : ''}Ref: ${formatearNivel(estado.referenciaDbm, estado)}`;
+app/js/menus.js:1776:      hwAtt.innerHTML = `${estado.atenuacionManual ? puntoRojo : ''}Att: ${Number(estado.atenuacionDb) || 0} dB${estado.preamp ? ' Preamp' : ''}`;
+app/js/menus.js:1831:      chBwInfo.innerHTML = `Channel BW: &nbsp;&nbsp; ${formatearFrecuenciaMhz(Number(estado.anchoCanalMhz))}`;
+app/js/menus.js:2397:      tab.innerHTML = texto.replace('\n', '<br>');
+== console.*
+== TODO/FIXME
+== http externo
+grep: app/*.json: No such file or directory
+== localStorage claves
+app/js/ayuda.js:819:'fsh4-carcasa'
+app/js/controles.js:39:'fsh4-display'
+app/js/generador.js:1047:'fsh4-carcasa'
+app/js/generador.js:533:'fsh4-sugerencia-aplicada'
+app/js/generador.js:573:'fsh4-escenario'
+app/js/grafica.js:1043:'fsh4-display'
+app/js/itinerario.js:301:'fsh4-sugerencia-aplicada'
+app/js/itinerario.js:66:'fsh4-itinerario'
+app/js/menus.js:1727:'fsh4-display'
+app/js/persistencia.js:18:'fsh4-simulador'
+app/js/persistencia.js:19:'fsh4-simulador'
+== catch vacios
