@@ -46,6 +46,25 @@ Qué es fiel al equipo real y qué es una aproximación se detalla en
 Al cargar, el analizador está apagado: pulsa **POWER** (tecla amarilla) para encenderlo con
 los ajustes de fábrica.
 
+### Generador externo (bus virtual RF)
+
+Otra página web del **mismo origen** (por ejemplo, otra web publicada en `jmarce77.github.io`),
+abierta en el mismo navegador, puede enviar portadoras a la entrada RF IN del FSH4 por el
+`BroadcastChannel` `rf_lab_bus`:
+
+```js
+new BroadcastChannel('rf_lab_bus').postMessage({
+  source: 'RIGOL_DG5508_PRO',
+  connected: true,                                  // false = generador en standby
+  signals: [{ freqHz: 2.1e9, powerDbm: -20 }]       // hasta 64 portadoras CW
+});
+```
+
+Las portadoras se suman a las del generador de escenarios (como con un combinador), con 0.5 dB de
+pérdida del latiguillo, y se ven en todos los modos. Hay que enviar el mensaje al menos cada
+500 ms: si deja de llegar, el generador se da por desconectado. Un indicador arriba a la derecha
+muestra el estado. No funciona entre la app de Windows y una web, ni entre orígenes distintos.
+
 ## Estructura
 
 ```
@@ -71,6 +90,7 @@ Módulos de `app/js/` (cada uno expone un objeto `window.FSH4...`):
 | `utilidades.js` | Funciones puras comunes y versión del simulador. |
 | `estado.js` | Estado del instrumento y ajustes de fábrica. |
 | `senal.js` | Modelo de señal: emisores, ruido, cables, DUT y kits de calibración. |
+| `rf_externo.js` | Receptor del bus virtual RF: portadoras de un generador externo en RF IN. |
 | `grafica.js` | Dibujo de la pantalla: trazas, rejilla, marcadores y diálogos. |
 | `controles.js` | Eventos del frontal: teclas, rueda y arranque. |
 | `menus.js` | Menús, softkeys y campos de entrada. |
